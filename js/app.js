@@ -19,6 +19,7 @@ const btn = (id, label, ic = '', cls = '') => `<button class="btn ${cls}" id="${
 const side = fen => fen.split(' ')[1];
 const toMove = fen => side(fen) === 'w' ? t('Weiß ist am Zug.', 'White to move.') : t('Schwarz ist am Zug.', 'Black to move.');
 
+const APK = 'https://github.com/pawn-up/pawn-up.github.io/releases/latest/download/pawn-up.apk';
 const TABS = [['home', 'home', 'Start', 'Home'], ['tactics', 'tactic', 'Taktik', 'Tactics'], ['learn', 'learn', 'Lernen', 'Learn'], ['bots', 'bot', 'Bots', 'Bots'], ['logic', 'logic', 'Logik', 'Logic']];
 const ROUTES = { home, tactics, learn, bots, logic, daily, train, sprint, lesson, game, queens, settings };
 function route() {
@@ -101,7 +102,7 @@ async function home() {
   <button class="tile" data-go="tactics">${glyph('n')}<h3>${t('Taktik', 'Tactics')}</h3><span class="num">${store.get('rating', 600)}</span></button>
   <button class="tile" data-go="learn">${glyph('p')}<h3>${t('Lernen', 'Learn')}</h3><span class="num">${done}/${L.length}</span></button>
   <button class="tile" data-go="bots">${glyph('r')}<h3>${t('Bots', 'Bots')}</h3><span class="num">${Object.keys(store.get('beaten', {})).length}/${BOTS.length}</span></button>
-  <button class="tile" data-go="logic">${glyph('q')}<h3>${t('Damen-Rätsel', 'Queens puzzle')}</h3><span class="num">${qs}/120</span></button></div>`;
+  <button class="tile" data-go="logic">${glyph('q')}<h3>${t('Damen-Rätsel', 'Queens puzzle')}</h3><span class="num">${qs}/120</span></button></div>${window.Android ? '' : `<a class="btn" id="apk" style="margin-top:12px;text-decoration:none" href="${APK}">${icon('down')}${t('Android-App laden', 'Get the Android app')}</a>`}`;
   links();
   if (!today) { const d = await dailyPuzzle(); if (my === screen) $('#prev').innerHTML = mini(d.p.fen, side(d.p.fen) === 'b'); }
 }

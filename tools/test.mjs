@@ -79,7 +79,7 @@ const tests = {
     ok('Damen-Rätsel lösbar (4 Größen)', !bad); await shot(p, 'queens-won'); ok('keine Fehler (Damen)', !p.errs.length || console.log(p.errs));
   },
   async misc() {
-    const p = await open({ locale: 'en-US', viewport: { width: 360, height: 640 }, colorScheme: 'light' }); ok('Englisch automatisch', /Daily puzzle/.test(await p.textContent('main')));
+    const p = await open({ locale: 'en-US', viewport: { width: 360, height: 640 }, colorScheme: 'light' }); ok('Download-Knopf im Browser', await p.isVisible('#apk')); ok('Englisch automatisch', /Daily puzzle/.test(await p.textContent('main')));
     for (const h of ['home', 'daily', 'tactics', 'train', 'learn', 'lesson-0', 'bots', 'game', 'logic', 'queens-0', 'settings']) { await to(p, h); ok('360 px: ' + h, await wide(p)); if (/daily|settings|lesson/.test(h)) await shot(p, 'en-' + h); }
     await to(p, 'settings'); await p.click('[data-v=dark]'); ok('Dunkel wählbar', await p.evaluate(() => getComputedStyle(document.body).backgroundColor) === 'rgb(42, 26, 58)'); await p.click('[data-v=de]'); ok('Deutsch wählbar', /Einstellungen/.test(await p.textContent('h1'))); ok('keine Fehler (misc)', !p.errs.length || console.log(p.errs));
   },
