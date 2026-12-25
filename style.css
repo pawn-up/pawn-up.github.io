@@ -84,3 +84,8 @@ dialog{border:0;padding:0;margin:auto auto 0;width:100%;max-width:560px;backgrou
 @keyframes inR{from{transform:translateX(100%)}}@keyframes outL{to{transform:translateX(-24%);opacity:.4}}@keyframes outR{to{transform:translateX(100%)}}@keyframes inL{from{transform:translateX(-24%);opacity:.4}}
 @media(prefers-reduced-motion:reduce){*,::before,::after,::backdrop{transition:none!important;animation:none!important}}
 dialog:focus{outline:0}
+.arr{position:absolute;inset:0;pointer-events:none;z-index:5;opacity:.85}.arr svg{width:100%;height:100%;display:block}
+/* Analyse */
+.acc{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;padding:10px 20px 18px}.acc strong{display:block;font-size:72px;line-height:1;font-weight:700;letter-spacing:-.045em;font-variant-numeric:tabular-nums}.acc>div:last-child{display:flex;align-items:center;gap:10px}.acc b,.acc span span{display:block}.acc .th{width:52px;height:52px}
+.curve{position:relative;height:clamp(96px,17dvh,150px);margin-inline:20px;background:var(--card)}.curve svg{width:100%;height:100%;display:block}.curve polygon{fill:var(--ink)}.curve path{stroke:var(--soft);stroke-width:1;stroke-dasharray:4 4;vector-effect:non-scaling-stroke;fill:none}.curve i{position:absolute;width:14px;height:14px;margin:-7px;border-radius:50%;border:2px solid var(--bg)}
+.mk{width:30px;height:30px;border-radius:50%;color:#fff;display:grid;place-items:center;font:800 13px/1 Inter,sans-serif;flex:none}

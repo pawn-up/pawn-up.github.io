@@ -1,0 +1,91 @@
+// Partieanalyse: findet die wichtigsten Züge einer Partie und erklärt sie in ein bis zwei Sätzen.
+import { Chess } from './chess.js';
+import { t, uci, parse } from './util.js';
+
+export const VAL = { p: 1, n: 3, b: 3, r: 5, q: 9 };
+const NAME = { p: ['Bauer', 'pawn'], n: ['Springer', 'knight'], b: ['Läufer', 'bishop'], r: ['Turm', 'rook'], q: ['Dame', 'queen'] };
+const mine = p => t((p === 'q' ? 'Deine ' : 'Dein ') + NAME[p][0], 'Your ' + NAME[p][1]);
+const one = p => t((p === 'q' ? 'eine ' : 'einen ') + (p === 'p' ? 'Bauern' : NAME[p][0]), 'a ' + NAME[p][1]);
+/** Gewinnchance in Prozent aus der Bewertung in Hundertstelbauern. */
+export const chance = cp => 100 / (1 + Math.exp(-.00368 * Math.max(-1200, Math.min(1200, cp))));
+
+/** Bewertet jede Stellung der Partie. step(n) meldet den Fortschritt, stay() beendet die Suche, wenn der Bildschirm weg ist. */
+export async function evaluate(moves, search, step, stay) {
+  const c = new Chess(), start = c.fen(), E = [];
+  for (let i = 0; i <= moves.length; i++) {
+    if (i) c.move(parse(moves[i - 1]));
+    E.push(await judge(c, start, moves.slice(0, i), search)); if (!stay()) return null; await step(i); if (!stay()) return null;
+  }
+  return E;
+}
+export async function judge(c, start, moves, search) {
+  if (c.isCheckmate()) return { cp: -30000, mate: 0, pv: [] };
+  if (c.isGameOver()) return { cp: 0, mate: null, pv: [] };
+  const l = (await search(start, moves, { depth: 10 })).lines[0]; return { cp: l?.cp ?? 0, mate: l?.mate ?? null, pv: l?.pv.slice(0, 8) ?? [] };
+}
+const sum = c => c.board().flat().reduce((s, p) => s + (p ? (VAL[p.type] || 0) * (p.color === 'w' ? 1 : -1) : 0), 0);
+/** Was gewinnt die Seite am Zug, wenn beide der Hauptvariante folgen? Zählt nur, wenn gerade nichts mehr geschlagen wird. */
+export function gain(fen, pv) {
+  const c = new Chess(fen), s = c.turn() === 'w' ? 1 : -1, base = sum(c), ms = []; let net = 0;
+  for (const u of pv.slice(0, 7)) { const before = (sum(c) - base) * s, m = c.move(parse(u)); if (!m.captured && ms.length) net = before; ms.push(m); }
+  const own = ms.filter((m, i) => i % 2 === 0 && m.captured); if (ms.length && !ms.at(-1).captured) net = (sum(c) - base) * s;
+  if (ms.length === 1 && ms[0].captured) net = (sum(c) - base) * s;
+  return { net, first: ms[0], prey: ms[0]?.captured ? ms[0] : own.sort((a, b) => VAL[b.captured] - VAL[a.captured])[0] };
+}
+const inMoves = n => n === 1 ? t('einem Zug', 'one move') : t(`${n} Zügen`, `${n} moves`);
+
+/** Kurze Matts zählen auch dann, wenn die Partie schon fast entschieden war. */
+const slipMate = (a, z) => z.mate > 0 && z.mate < 3 && !(a.mate < 0) ? 25 : a.mate > 0 && a.mate < 3 && z.cp > -29900 ? 12 : 0;
+
+/** Wertet die Partie aus Sicht von me aus: Genauigkeit, Verlauf und Schlüsselzüge. */
+export function report(moves, E, me, foe) {
+  const c = new Chess(), acc = { w: [], b: [] }, keys = []; let slip = 0;
+  moves.forEach((u, i) => {
+    const fen = c.fen(), who = c.turn(), a = E[i], z = E[i + 1], best = a.pv[0], loss = u === best ? 0 : Math.max(0, chance(a.cp) - chance(-z.cp), slipMate(a, z)), m = c.move(parse(u));
+    acc[who].push(Math.max(0, Math.min(100, 103.17 * Math.exp(-.04354 * loss) - 3.17)));
+    if (who === me) {
+      const k = { i, u, best, loss, san: m.san, no: (i >> 1) + 1 };
+      if (loss >= 10 && best) keys.push({ ...k, bad: true, big: loss >= 20, ...why(fen, c.fen(), m, a, z, foe) });
+      else if (c.isCheckmate()) keys.push({ ...k, text: t('Schachmatt. Der König findet kein Feld mehr.', 'Checkmate. The king has no square left.') });
+      else if (m.captured && slip >= 10 && loss < 4 && gain(fen, a.pv).net >= 2) keys.push({ ...k, text: t(`${foe} hat nicht aufgepasst und du hast dir ${one(m.captured)} geholt.`, `${foe} slipped and you took ${one(m.captured)}.`) });
+    }
+    slip = loss;
+  });
+  const avg = x => x.length ? Math.round(x.reduce((s, v) => s + v, 0) / x.length) : 0, by = (f, n) => keys.filter(f).sort((x, y) => y.loss - x.loss).slice(0, n), bad = by(k => k.bad, 6), good = by(k => !k.bad, 9).sort((x, y) => x.i - y.i).slice(-2);
+  return { me: avg(acc[me]), foe: avg(acc[me === 'w' ? 'b' : 'w']), keys: [...bad, ...good].sort((x, y) => x.i - y.i), curve: E.map((e, i) => chance((i % 2 ? 'b' : 'w') === me ? e.cp : -e.cp)) };
+}
+/** Warum war der Zug ein Fehler? Erst die Strafe, dann die verpasste Chance. hit ist die Antwort des Gegners. */
+function why(before, after, m, a, z, foe) {
+  const out = []; let hit = null; const pain = gain(after, z.pv), miss = gain(before, a.pv);
+  if (z.mate > 0) { hit = z.pv[0]; out.push(t(`${foe} kann jetzt in ${inMoves(z.mate)} matt setzen.`, `${foe} can now mate in ${inMoves(z.mate)}.`)); }
+  else if (pain.net >= 1 && pain.prey) {
+    hit = z.pv[0]; const p = pain.prey;
+    out.push(p === pain.first ? t(`${mine(p.captured)} auf ${p.to} kann geschlagen werden.`, `${mine(p.captured)} on ${p.to} can be taken.`) : t(`${mine(p.captured)} geht in wenigen Zügen verloren.`, `${mine(p.captured)} will be lost in a few moves.`));
+    if (p.captured === 'p' && chance(-z.cp) < 35) out.push(t(`Danach steht ${foe} klar besser.`, `After this ${foe} is clearly better.`));
+  }
+  if (a.mate > 0) out.push(t(`Du hattest ein Matt in ${inMoves(a.mate)}.`, `You had mate in ${inMoves(a.mate)}.`));
+  else if (miss.net >= 1 && miss.prey && !(m.captured && m.to === miss.prey.to)) out.push(t(`Du hättest ${one(miss.prey.captured)} gewinnen können.`, `You could have won ${one(miss.prey.captured)}.`));
+  if (!out.length) out.push(-z.cp > 100 ? t('Du stehst noch gut, aber es gab einen viel stärkeren Zug.', 'You are still doing well, but there was a much stronger move.') : -z.cp > -100 ? t('Damit ist dein Vorteil weg.', 'That gives your advantage away.') : t(`Danach steht ${foe} klar besser.`, `After this ${foe} is clearly better.`));
+  return { text: out.join(' '), hit };
+}
+/** Was macht den gefundenen Zug gut? */
+export function praise(fen, u, e) {
+  const c = new Chess(fen), m = c.move(parse(u)); if (c.isCheckmate()) return t('Schachmatt.', 'Checkmate.');
+  if (u !== e.pv[0]) return t('Auch dieser Zug ist gut.', 'This move is good too.');
+  if (e.mate > 0) return t(`Das führt in ${inMoves(e.mate)} zum Matt.`, `This leads to mate in ${inMoves(e.mate)}.`);
+  const g = gain(fen, e.pv); if (g.net >= 1 && g.prey) return t(`Das gewinnt ${one(g.prey.captured)}.`, `This wins ${one(g.prey.captured)}.`);
+  return m.captured ? t('Schlagen war hier am besten.', 'Capturing was best here.') : t('Das war der stärkste Zug.', 'That was the strongest move.');
+}
+
+/** Lektionen: Wie bestraft der Gegner einen falschen Zug? c steht nach dem Zug m, der Gegner ist dran. */
+export function punish(c, m) {
+  if (c.isStalemate()) return { text: t('Das ist Patt, also nur Remis.', 'That is stalemate, so only a draw.') };
+  let top = null;
+  for (const r of c.moves({ verbose: true })) {
+    c.move(r); const mate = c.isCheckmate(), back = c.moves({ verbose: true }).some(x => x.to === r.to); c.undo();
+    if (mate) return { u: uci(r), text: t('Das erlaubt sofort Matt.', 'That allows mate at once.') };
+    if (!r.captured) continue; const here = r.to === m.to, worth = VAL[r.captured] - (back ? VAL[r.piece] ?? 99 : 0) - (here && m.captured ? VAL[m.captured] : 0);
+    const score = worth + (here ? .5 : 0) - (VAL[r.piece] ?? 0) / 100; if (worth >= (here ? 1 : 2) && (!top || score > top.score)) top = { u: uci(r), score, text: t(`${mine(r.captured)} wurde geschlagen.`, `${mine(r.captured)} was taken.`) };
+  }
+  return top;
+}
