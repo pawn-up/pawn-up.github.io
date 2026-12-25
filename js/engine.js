@@ -25,10 +25,10 @@ export function parseInfo(l) {
   const v = +m[3]; return { i: m[1] - 1, cp: m[2] === 'cp' ? v : v > 0 ? 30000 - v : -30000 - v, mate: m[2] === 'mate' ? v : null, pv: m[4].trim().split(' ') };
 }
 /** Suchaufträge laufen nacheinander. */
-export function search(fen, moves, { depth, movetime, multipv = 1, skill = 20 }) {
+export function search(fen, moves, { depth, movetime, multipv = 1, limit = 0 }) {
   const job = async () => {
     await start(); lines = [];
-    send('setoption name MultiPV value ' + multipv); send('setoption name Skill Level value ' + skill);
+    send('setoption name MultiPV value ' + multipv); send('setoption name UCI_LimitStrength value ' + !!limit); if (limit) send('setoption name UCI_Elo value ' + limit);
     send(`position fen ${fen}${moves.length ? ' moves ' + moves.join(' ') : ''}`);
     return new Promise(ok => { waiting = ok; send(movetime ? 'go movetime ' + movetime : 'go depth ' + depth); });
   };

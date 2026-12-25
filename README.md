@@ -21,6 +21,8 @@ Lokal starten: `python3 -m http.server` und http://localhost:8000 öffnen.
 - Pawn Up: GPL-3.0, siehe `LICENSE`
 - [Stockfish.js](https://github.com/nmrugg/stockfish.js) 19 Lite (npm-Paket `stockfish`): GPL-3.0
 - [chess.js](https://github.com/jhlywa/chess.js) 1.4.0: BSD-2-Clause, siehe `js/chess.LICENSE.txt`
-- Schriften Fredoka und Nunito: SIL Open Font License 1.1
+- [three.js](https://threejs.org) 0.170: MIT, siehe `js/vendor/three.LICENSE.txt`
+- Schrift Inter: SIL Open Font License 1.1, siehe `fonts/Inter-OFL.txt`
+- Figuren auf dem Brett: „Cburnett“ von Colin M. L. Burnett, GPL
 - Online-Aufgaben: [Lichess](https://database.lichess.org/), CC0
-- Figuren, Lektionen, Mattaufgaben und Damen-Rätsel sind eigene Arbeit. Keine Verbindung zu chess.com oder Lichess.
+- 3D-Figuren, Holzbrett, Klänge, Lektionen, Mattaufgaben und Damen-Rätsel sind eigene Arbeit. Keine Verbindung zu chess.com oder Lichess.

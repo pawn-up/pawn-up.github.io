@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app">Pawn Up</string>
-    <color name="bg">#2A1A3A</color>
+    <color name="icon">#111113</color>
+    <color name="bg">#000000</color>
     <color name="win">#FFFFFF</color>
     <!-- Hell und dunkel getrennt, damit die WebView das Systemdesign richtig meldet (isLightTheme). -->
     <style name="T" parent="@android:style/Theme.Material.Light.NoActionBar">

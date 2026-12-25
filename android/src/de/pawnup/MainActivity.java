@@ -22,7 +22,7 @@ public class MainActivity extends Activity {
     /** Von Google für App-Dateien reservierter Name; Anfragen dorthin verlassen das Gerät nie. */
     static final String HOST = "appassets.androidplatform.net";
     static final String START = "https://" + HOST + "/index.html";
-    static final int DARK = 0xFF2A1A3A;
+    static final int DARK = 0xFF000000;
     private WebView web;
 
     @Override protected void onCreate(Bundle state) {
@@ -61,6 +61,8 @@ public class MainActivity extends Activity {
         if (e.equals("html")) return "text/html";
         if (e.equals("js")) return "text/javascript";
         if (e.equals("css")) return "text/css";
+        if (e.equals("webp")) return "image/webp";
+        if (e.equals("png")) return "image/png";
         if (e.equals("svg")) return "image/svg+xml";
         if (e.equals("wasm")) return "application/wasm";
         if (e.equals("woff2")) return "font/woff2";
@@ -104,7 +106,7 @@ public class MainActivity extends Activity {
                     if (light && Build.VERSION.SDK_INT >= 26) flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
                     getWindow().getDecorView().setSystemUiVisibility(flags);
                     getWindow().setStatusBarColor(light ? Color.WHITE : DARK);
-                    getWindow().setNavigationBarColor(light && Build.VERSION.SDK_INT >= 26 ? 0xFFF1E8FA : light ? Color.BLACK : 0xFF3D2852);
+                    getWindow().setNavigationBarColor(light && Build.VERSION.SDK_INT >= 26 ? Color.WHITE : light ? Color.BLACK : DARK);
                     web.setBackgroundColor(light ? Color.WHITE : DARK);
                 }
             });
