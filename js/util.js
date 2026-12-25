@@ -1,0 +1,16 @@
+// Kleine Helfer: Sprache, Speicher, HTML.
+const mem = {};
+export const store = {
+  get(k, d) { try { const v = localStorage.getItem('pu.' + k); return v === null ? (k in mem ? mem[k] : d) : JSON.parse(v); } catch { return k in mem ? mem[k] : d; } },
+  set(k, v) { mem[k] = v; try { localStorage.setItem('pu.' + k, JSON.stringify(v)); } catch { /* ohne Speicher weiter */ } },
+};
+export const lang = () => { const l = store.get('lang', 'auto'); return l !== 'auto' ? l : (navigator.language || 'de').startsWith('de') ? 'de' : 'en'; };
+export const t = (de, en) => lang() === 'de' ? de : en;
+export const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+export const $ = (s, r = document) => r.querySelector(s);
+export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+export const wait = ms => new Promise(r => setTimeout(r, ms));
+export const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+export const shift = (n, d = new Date()) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, 12); return x; };
+export const uci = m => m.from + m.to + (m.promotion || '');
+export const parse = u => ({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] });
