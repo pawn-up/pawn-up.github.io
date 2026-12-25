@@ -82,7 +82,7 @@ const tests = {
   async misc() {
     const p = await open({ locale: 'en-US', viewport: { width: 360, height: 640 }, colorScheme: 'light' }); ok('Englisch automatisch', /Puzzle of/.test(await p.textContent('main')));
     for (const h of ['home', 'daily', 'puzzles', 'train', 'learn', 'lesson-0', 'bots', 'game', 'logic', 'queens-0', 'settings']) { await to(p, h); ok('360 px: ' + h, await wide(p)); if (/daily|settings|lesson/.test(h)) await shot(p, 'en-' + h); }
-    await to(p, 'settings'); ok('Kein Download-Knopf ohne APK-Adresse', !(await p.locator('#apk').count())); await p.click('[data-v=dark]'); await p.waitForTimeout(500); ok('Dunkel wählbar', await p.evaluate(() => getComputedStyle(document.body).backgroundColor) === 'rgb(0, 0, 0)'); await p.click('[data-v=de]'); await p.waitForTimeout(500); ok('Deutsch wählbar', /Mehr/.test(await p.textContent('h1'))); ok('keine Fehler (misc)', !p.errs.length || console.log(p.errs));
+    await to(p, 'settings'); ok('Download-Knopf im Browser', await p.isVisible('#apk')); if (!process.env.WWW) { const [d] = await Promise.all([p.waitForEvent('download'), p.click('#apk')]); ok('APK lädt', d.suggestedFilename() === 'pawn-up.apk' && fs.statSync(await d.path()).size > 1e6); }; await p.click('[data-v=dark]'); await p.waitForTimeout(500); ok('Dunkel wählbar', await p.evaluate(() => getComputedStyle(document.body).backgroundColor) === 'rgb(0, 0, 0)'); await p.click('[data-v=de]'); await p.waitForTimeout(500); ok('Deutsch wählbar', /Mehr/.test(await p.textContent('h1'))); ok('keine Fehler (misc)', !p.errs.length || console.log(p.errs));
   },
 };
 const only = process.argv[3]; const run = Object.entries(tests).filter(([k]) => !only || only.split(',').includes(k));

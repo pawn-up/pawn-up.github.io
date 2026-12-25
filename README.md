@@ -3,7 +3,7 @@
 Kostenlose Schach-App auf Deutsch und Englisch: tägliches Rätsel, Taktikaufgaben, Lektionen, Bots und Damen-Rätsel.
 
 - Website: https://pawn-up.github.io
-- Android: dieselbe App, verpackt als APK (`android/`)
+- Android: dieselbe App, verpackt als APK (`android/`), zum Laden: https://pawn-up.github.io/pawn-up.apk
 
 ## Aufbau
 
