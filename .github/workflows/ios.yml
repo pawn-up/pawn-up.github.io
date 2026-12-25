@@ -1,0 +1,21 @@
+name: iPhone-App
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, ios]
+    paths: ['ios/**', 'js/**', 'style.css', 'index.html', '.github/workflows/ios.yml']
+permissions:
+  contents: read
+jobs:
+  ipa:
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: ios/build.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: pawn-up-ipa, path: ios/build/pawn-up.ipa, if-no-files-found: error }
+      - run: ios/build.sh simulator && ios/check.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: check, path: ios/build/check }

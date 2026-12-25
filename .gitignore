@@ -2,3 +2,5 @@ android/build/
 *.jks
 *.keystore
 __pycache__/
+ios/build/
+*.ipa
