@@ -36,7 +36,7 @@ function sheet(html) {
 }
 
 const TABS = [['home', 'home', 'Heute', 'Today'], ['puzzles', 'tactic', 'Rätsel', 'Puzzles'], ['bots', 'play', 'Spielen', 'Play'], ['learn', 'learn', 'Lernen', 'Learn'], ['settings', 'more', 'Mehr', 'More']];
-const ROUTES = { home, puzzles, tactics: puzzles, learn, bots, logic, daily, train, sprint, lesson, game, review, queens, settings };
+const ROUTES = { home, puzzles, tactics: puzzles, learn, bots, logic, daily, train, sprint, lesson, game, games: gamesList, review, queens, settings };
 const depth = h => { const n = h.split('-')[0]; return TABS.some(x => x[0] === n) ? 0 : ['queens', 'game', 'review'].includes(n) ? 2 : 1; };
 let at = null;
 function route() {
@@ -65,10 +65,10 @@ const flame = () => `<span class="fl" role="img" aria-label="${t(`Serie: ${strea
 const goal = p => { const n = [1, 2, 3].find(i => p.themes.includes('mateIn' + i)), w = side(p.fen) === 'w'; return n ? t(`${w ? 'Weiß' : 'Schwarz'} setzt matt in ${n === 1 ? 'einem Zug' : n + ' Zügen'}.`, `${w ? 'White' : 'Black'} mates in ${n === 1 ? 'one move' : n + ' moves'}.`) : t(`${w ? 'Weiß' : 'Schwarz'} am Zug: Finde den besten Zug.`, `${w ? 'White' : 'Black'} to move: find the best move.`); };
 async function home() {
   const my = screen, L = await lessons(); if (my !== screen) return;
-  const s = store.get('daily', null), today = s?.day === dayKey() ? s : null, g = savedGame(), last = store.get('last', null), dn = store.get('lessons', []), nx = L.findIndex((_, i) => !dn.includes(i)), r = store.get('rating', 600), qs = Object.keys(store.get('queens', {})).length;
+  const s = store.get('daily', null), today = s?.day === dayKey() ? s : null, g = savedGame(), last = games()[0], dn = store.get('lessons', []), nx = L.findIndex((_, i) => !dn.includes(i)), r = store.get('rating', 600), qs = Object.keys(store.get('queens', {})).length;
   const face = ['gold', 'steel', 'copper', 'jade', 'walnut', 'marble', 'onyx'][new Date().getDay()];
   app.innerHTML = big(t('Heute', 'Today'), flame()) + `<button class="hero" data-go="daily">${pic(face, '')}<span><h2>${t('Rätsel<br>des Tages', 'Puzzle of<br>the day')}</h2><span class="soft" id="goal">${today?.state === 'won' ? t('Heute gelöst. Morgen kommt ein neues.', 'Solved. A new one comes tomorrow.') : today?.state ? t('Morgen kommt ein neues.', 'A new one comes tomorrow.') : today ? goal(today.p) : '&nbsp;'}</span><span class="btn">${today?.state ? t('Ansehen', 'View') : t('Lösen', 'Solve')}</span></span></button>
-  <div class="list">${g ? row('game', pic(botOf(g.bot).id), t(`Partie gegen ${botOf(g.bot).name}`, `Game against ${botOf(g.bot).name}`), t('Weiterspielen, Zug ', 'Continue, move ') + ((g.moves.length >> 1) + 1)) : last && !last.seen ? row('review', pic(last.bot), t('Letzte Partie analysieren', 'Review your last game'), t(`Gegen ${botOf(last.bot).name}`, `Against ${botOf(last.bot).name}`)) : ''}
+  <div class="list">${g ? row('game', pic(botOf(g.bot).id), t(`Partie gegen ${botOf(g.bot).name}`, `Game against ${botOf(g.bot).name}`), t('Weiterspielen, Zug ', 'Continue, move ') + ((g.moves.length >> 1) + 1)) : last && !last.seen ? row('review-' + last.id, pic(last.bot), t('Letzte Partie analysieren', 'Review your last game'), t(`Gegen ${botOf(last.bot).name}`, `Against ${botOf(last.bot).name}`)) : last ? row('games', pic(last.bot), t('Letzte Partien', 'Recent games'), t('Ansehen und analysieren', 'View and review')) : ''}
   ${nx < 0 ? '' : row('lesson-' + nx, `<span class="th g">${glyph(L[nx].type)}</span>`, t('Nächste Lektion', 'Next lesson'), esc(t(L[nx].de, L[nx].en)))}
   ${row('train', `<span class="th g">${glyph('n')}</span>`, t('Taktik üben', 'Train tactics'), `${t('Deine Wertung', 'Your rating')}: ${r}`)}
   ${row('logic', `<span class="th g">${glyph('q')}</span>`, t('Damen-Rätsel', 'Queens puzzle'), t(`${qs} von 120 gelöst`, `${qs} of 120 solved`))}</div>
@@ -229,10 +229,12 @@ async function lesson(arg) {
 
 /* ---------- Bots ---------- */
 const eloText = b => b.elo >= 3000 ? '3000+' : '≈ ' + b.elo;
+/** Die letzten 50 Partien, die neueste zuerst. */
+const games = () => store.get('games', []).filter(g => botOf(g.bot));
 const savedGame = () => { const g = store.get('game', null); return g && botOf(g.bot) ? g : null; };
 function bots() {
   let i = Math.max(0, BOTS.findIndex(b => b.id === store.get('bot2', 'cork'))), c = store.get('color', 'w'); const beaten = store.get('beaten', {}), g = savedGame();
-  app.innerHTML = big(t('Spielen', 'Play')) + `<button class="row co" id="coach">${pic('coach')}<span><b>${t('Mit Coach spielen', 'Play with the coach')}</b><span class="soft">${t('Er hilft dir während der Partie', 'Helps you during the game')}</span></span>${icon('chev')}</button><div class="pick" id="who"></div><div class="bots">${BOTS.map((b, k) => `<button class="bot" data-b="${k}">${pic(b.id, '')}${b.name}<small>${b.elo >= 3000 ? '3000+' : b.elo}</small></button>`).join('')}</div>
+  app.innerHTML = big(t('Spielen', 'Play'), games().length ? `<a class="hl" href="#games">${icon('clock')}${t('Letzte Partien', 'Recent games')}</a>` : '') + `<button class="row co" id="coach">${pic('coach')}<span><b>${t('Mit Coach spielen', 'Play with the coach')}</b><span class="soft">${t('Er hilft dir während der Partie', 'Helps you during the game')}</span></span>${icon('chev')}</button><div class="pick" id="who"></div><div class="bots">${BOTS.map((b, k) => `<button class="bot" data-b="${k}">${pic(b.id, '')}${b.name}<small>${b.elo >= 3000 ? '3000+' : b.elo}</small></button>`).join('')}</div>
   <div class="foot" style="display:grid;gap:10px"><div class="seg" role="group" aria-label="${t('Deine Farbe', 'Your colour')}">${[['w', 'Weiß', 'White'], ['?', 'Zufall', 'Random'], ['b', 'Schwarz', 'Black']].map(x => `<button data-c="${x[0]}">${t(x[1], x[2])}</button>`).join('')}</div><div class="pair">${g ? btn('cont', t('Fortsetzen', 'Resume'), 'alt') : ''}${btn('play', t('Spielen', 'Play'))}</div></div>`;
   let first = true; const show = turn => { const b = BOTS[i]; if (first || turn) $('#who').innerHTML = `${pic(b.id, '')}<div><h2>${b.name}</h2><span class="num">${eloText(b)} Elo</span><p class="soft">${esc(t(b.de, b.en))}</p>${beaten[b.id] ? `<b class="good">${t('Besiegt', 'Beaten')}</b>` : ''}</div>`; $$('[data-b]').forEach(x => x.setAttribute('aria-pressed', +x.dataset.b === i)); $$('[data-c]').forEach(x => x.setAttribute('aria-pressed', x.dataset.c === c)); $('#play').textContent = g ? t('Neue Partie', 'New game') : t('Spielen', 'Play'); if (first || turn) { stage.show($('#who img'), b.id); first = false; } };
   $$('[data-b]').forEach(x => { x.onclick = () => { i = +x.dataset.b; store.set('bot2', BOTS[i].id); show(true); }; }); $$('[data-c]').forEach(x => { x.onclick = () => { store.set('color', c = x.dataset.c); show(); }; });
@@ -311,7 +313,7 @@ function game() {
     finish('d', c.isStalemate() ? t('Patt', 'Stalemate') : c.isThreefoldRepetition() ? t('Dreimal dieselbe Stellung', 'Same position three times') : c.isInsufficientMaterial() ? t('Zu wenig Figuren zum Mattsetzen', 'Not enough pieces to give mate') : t('50 Züge ohne Schlagen oder Bauernzug', '50 moves without a capture or pawn move'));
   }
   function finish(r, why) {
-    over = true; lock(); store.set('game', null); if (g.moves.length > 5) store.set('last', { bot: bot.id, me: g.me, moves: g.moves }); const rung = coached && r !== 'd' && g.moves.length > 5; if (rung) store.set('coach', Math.max(0, Math.min(BOTS.length - 1, coachLevel() + (r === 'w' ? 1 : -1)))); if (r === 'w' && !coached) store.set('beaten', { ...store.get('beaten', {}), [bot.id]: 1 }); sound(r === 'w' ? 'end' : r === 'l' ? 'bad' : 'move'); info(); talk(why);
+    over = true; lock(); store.set('game', null); if (g.moves.length > 5) store.set('games', [{ id: Date.now(), bot: bot.id, me: g.me, moves: g.moves, r }, ...games()].slice(0, 50)); const rung = coached && r !== 'd' && g.moves.length > 5; if (rung) store.set('coach', Math.max(0, Math.min(BOTS.length - 1, coachLevel() + (r === 'w' ? 1 : -1)))); if (r === 'w' && !coached) store.set('beaten', { ...store.get('beaten', {}), [bot.id]: 1 }); sound(r === 'w' ? 'end' : r === 'l' ? 'bad' : 'move'); info(); talk(why);
     const G = g.grades.filter(x => x != null), nxt = coached ? null : BOTS[BOTS.indexOf(bot) + 1], again = (id, me) => { store.set('game', { bot: id, me, moves: [] }); route(); };
     $('.tools').outerHTML = `<div class="dock"><div class="pair">${btn('other', t('Anderer Bot', 'Other bot'), 'alt')}${btn('re2', t('Revanche', 'Rematch'))}</div></div>`; $('#other').onclick = () => go('bots'); $('#re2').onclick = () => again(bot.id, g.me === 'w' ? 'b' : 'w');
     setTimeout(() => { if (my !== screen) return; const d = sheet(`${pic(bot.id, '')}<h2>${r === 'w' ? t('Gewonnen', 'You won') : r === 'l' ? t('Verloren', 'You lost') : t('Remis', 'Draw')}</h2><p class="soft">${why}${rung ? '. ' + (r === 'w' ? t('Beim nächsten Mal spiele ich etwas stärker.', 'Next time I will play a little stronger.') : t('Beim nächsten Mal spiele ich etwas leichter.', 'Next time I will go a little easier.')) : ''}</p>${G.length ? `<div class="stats"><span><b>${G.filter(x => x < 2).length}</b>${t('gute Züge', 'good moves')}</span><span><b>${G.filter(x => x === 2).length}</b>${t('ungenau', 'inaccurate')}</span><span><b>${G.filter(x => x > 2).length}</b>${t('Fehler', 'mistakes')}</span></div>` : ''}${g.moves.length > 5 ? btn('ana', t('Partie analysieren', 'Review game')) : ''}<div class="pair">${btn('look', t('Partie ansehen', 'View game'), 'alt')}${btn('re', r === 'w' && nxt ? t(`Weiter zu ${nxt.name}`, `Next: ${nxt.name}`) : t('Revanche', 'Rematch'), g.moves.length > 5 ? 'alt' : '')}</div>`); stage.show(d.querySelector('img'), bot.id, { spin: r !== 'w', wide: r === 'w' }); if (r === 'w') stage.fall(); d.addEventListener('close', () => stage.hide()); d.querySelector('#look').onclick = () => d.close(); if (d.querySelector('#ana')) d.querySelector('#ana').onclick = () => { d.close(); go('review'); }; d.querySelector('#re').onclick = () => { d.close(); r === 'w' && nxt ? again(nxt.id, g.me) : again(bot.id, g.me === 'w' ? 'b' : 'w'); }; }, 700);
@@ -332,31 +334,55 @@ function game() {
 const local = san => lang() === 'de' ? san.replace(/[NBRQK]/g, x => ({ N: 'S', B: 'L', R: 'T', Q: 'D', K: 'K' })[x]) : san;
 
 /* ---------- Analyse ---------- */
-async function review() {
-  const my = screen, g = store.get('last', null); if (!g) return go('bots');
+const result = r => ({ w: t('Gewonnen', 'Won'), l: t('Verloren', 'Lost'), d: t('Remis', 'Draw') })[r] || t('Partie', 'Game');
+function gamesList() {
+  const all = games(), day = id => { const d = new Date(id), k = dayKey(d); return k === dayKey() ? t('Heute', 'Today') : k === dayKey(shift(-1)) ? t('Gestern', 'Yesterday') : d.toLocaleDateString(lang(), { day: 'numeric', month: 'long' }); }; let last = '';
+  app.innerHTML = top(t('Letzte Partien', 'Recent games'), 'bots') + (all.map(g => {
+    const h = day(g.id), b = botOf(g.bot), n = g.moves.length + 1 >> 1, head = h === last ? '' : `${last ? '</div>' : ''}<h3 class="sec">${h}</h3><div class="list">`; last = h;
+    return head + row('review-' + g.id, pic(b.id), t(`${result(g.r)} gegen ${b.name}`, `${result(g.r)} against ${b.name}`), t(`${n} Züge`, `${n} moves`) + (g.acc ? t(`, Genauigkeit ${g.acc} %`, `, accuracy ${g.acc} %`) : ''), `<i class="res ${g.r || ''}"></i>`);
+  }).join('') || `<p class="pad soft" style="padding-top:24px">${t('Nach deiner ersten Partie findest du sie hier.', 'Your games will show up here.')}</p>`) + (all.length ? '</div>' : ''); links();
+}
+async function review(arg) {
+  const my = screen, g = arg ? games().find(x => x.id === +arg) : games()[0]; if (!g) return go('games');
   const bot = botOf(g.bot), start = new Chess().fen(), here = () => my === screen, title = t('Analyse', 'Review');
   let b, R, k = 0, fixed = 0, fen = '', tries = null;
   const place = n => { b.set(start, g.me === 'b'); g.moves.slice(0, n).forEach(u => { const m = b.chess.move(parse(u)); b.last = [m.from, m.to]; }); b.sync(); fen = b.chess.fen(); b.locked = true; };
-  const page = dock => { app.innerHTML = boardPage(top(title, 'home', '<span id="nr"></span>') + '<div class="pad"><div class="bar"><i id="pb" style="width:0"></i></div></div>', dock); b = new Board($('#board'), { onMove }); };
+  const page = dock => { app.innerHTML = boardPage(top(title, 'games', '<span id="nr"></span>') + '<div class="pad"><div class="bar"><i id="pb" style="width:0"></i></div></div>', dock); b = new Board($('#board'), { onMove }); };
   const rematch = () => { store.set('game', { bot: bot.id, me: g.me === 'w' ? 'b' : 'w', moves: [] }); go('game'); };
   if (!g.eval) { // Während Stockfish rechnet, läuft die Partie im Zeitraffer
     page(''); place(0); ask(t('Stockfish sieht sich deine Partie an', 'Stockfish is looking at your game'));
     try { const E = await evaluate(g.moves, search, async i => { $('#pb').style.width = (i + 1) / (g.moves.length + 1) * 100 + '%'; if (i) b.play(g.moves[i - 1]); await wait(70); }, here); if (!E) return; g.eval = E; } catch { if (here()) ask(t('Stockfish startet auf diesem Gerät nicht.', 'Stockfish does not start on this device.'), 'bad'); return; }
     await wait(500); if (!here()) return;
   }
-  g.seen = true; store.set('last', g); R = report(g.moves, g.eval, g.me, bot.name); const tip = advice(R.keys, store.get('lessons', [])), L = await lessons(); if (!here()) return; store.set('advice', tip); const wrong = R.keys.filter(x => x.bad).length; overview();
+  g.seen = true; R = report(g.moves, g.eval, g.me, bot.name); g.acc = R.me; store.set('games', games().map(x => x.id === g.id ? g : x)); const tip = advice(R.keys, store.get('lessons', [])), L = await lessons(); if (!here()) return; store.set('advice', tip); const wrong = R.keys.filter(x => x.bad).length; overview();
 
   function overview() {
     const n = R.curve.length - 1, X = i => i / n * 100, pts = R.curve.map((v, i) => `${X(i)},${100 - v}`).join(' ');
-    app.innerHTML = top(title, 'home') + `<div class="acc"><div><strong id="acc">0</strong><span class="soft">${t('deine Genauigkeit in Prozent', 'your accuracy in percent')}</span></div><div>${pic(bot.id)}<span><b>${bot.name}</b><span class="soft">${R.foe} %</span></span></div></div>
+    app.innerHTML = top(title, 'games') + `<div class="acc"><div><strong id="acc">0</strong><span class="soft">${t('deine Genauigkeit in Prozent', 'your accuracy in percent')}</span></div><div>${pic(bot.id)}<span><b>${bot.name}</b><span class="soft" style="white-space:nowrap">${R.foe} %</span></span></div></div>
     <div class="curve" role="img" aria-label="${t('Verlauf der Partie, oben stehst du besser', 'Course of the game, you are better at the top')}"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><polygon points="0,100 ${pts} 100,100"/><path d="M0 50H100"/></svg>${R.keys.map(x => `<i style="left:${X(x.i + 1)}%;top:${100 - R.curve[x.i + 1]}%;background:${mark(x)[1]}"></i>`).join('')}</div>
     <p class="pad soft" style="padding-top:10px">${t('Oben stehst du besser, unten', 'You are better at the top,')} ${bot.name}${t('.', ' at the bottom.')}</p>
     <div class="list">${R.keys.map((x, i) => `<button class="row" data-k="${i}" style="min-height:58px"><i class="mk" style="background:${mark(x)[1]}">${mark(x)[2]}</i><span><b>${x.no}. ${local(x.san)}</b></span><em class="soft">${mark(x)[0]}</em>${icon('chev')}</button>`).join('') || `<p style="padding-block:14px">${t('Kein grober Fehler in dieser Partie. Stark gespielt.', 'No big mistakes in this game. Well played.')}</p>`}</div>
+    <div class="list" style="padding-block:0"><button class="row" id="all" style="min-height:58px"><i class="mk" style="background:var(--lift);color:var(--ink)">${icon('play')}</i><span><b>${t('Ganze Partie ansehen', 'View the whole game')}</b></span>${icon('chev')}</button></div>
     ${tip ? says(tip.text, `<button id="tip">${tipLabel(tip, L)}</button>`) : ''}<div class="foot">${R.keys.length ? btn('go', R.keys.length === 1 ? t('Schlüsselzug ansehen', 'See the key move') : t(`${R.keys.length} Schlüsselzüge ansehen`, `See ${R.keys.length} key moves`)) : btn('re', t('Revanche', 'Rematch'))}</div>`;
-    if (tip) $('#tip').onclick = () => follow(tip); count($('#acc'), 0, R.me); $$('[data-k]').forEach(x => { x.onclick = () => begin(+x.dataset.k); }); if ($('#go')) $('#go').onclick = () => begin(0); else $('#re').onclick = rematch;
+    $('#all').onclick = () => replay(0); if (tip) $('#tip').onclick = () => follow(tip); count($('#acc'), 0, R.me); $$('[data-k]').forEach(x => { x.onclick = () => begin(+x.dataset.k); }); if ($('#go')) $('#go').onclick = () => begin(0); else $('#re').onclick = rematch;
   }
   function mark(x) { return x.bad ? x.big ? [t('Patzer', 'Blunder'), '#E5484D', '??'] : [t('Fehler', 'Mistake'), '#F08A3C', '?'] : [t('Stark', 'Strong'), '#3DBE6B', '★']; }
   function begin(i) { page(''); k = i; show(); }
+  /** Zug für Zug durch die Partie, mit dem besseren Zug bei jedem Fehler. */
+  function replay(n) {
+    const c = new Chess(), sans = g.moves.map(u => c.move(parse(u)).san), N = sans.length; tries = {};
+    app.innerHTML = `${top(title, 'games', `<button id="ov2">${t('Fertig', 'Done')}</button>`)}<section class="ask" id="say" aria-live="polite"></section><div id="board"></div><div class="moves" id="mv">${sans.map((x, i) => `${i % 2 ? '' : `<span>${(i >> 1) + 1}.</span>`}<button data-i="${i + 1}">${local(x)}</button>`).join('')}</div><div class="tools">${tool('first', 'undo', t('Anfang', 'Start'))}${tool('prev', 'left', t('Zurück', 'Back'))}${tool('fwd', 'chev', t('Vor', 'Forward'))}</div>`;
+    b = new Board($('#board'));
+    const to = m => {
+      const one = m === n + 1; n = m; if (one) moveSound(b.play(g.moves[n - 1])); else place(n); b.locked = true;
+      const x = R.keys.find(q => q.i === n - 1), v = Math.round(R.curve[n]);
+      if (x) { b.badge(x.u.slice(2, 4), mark(x)[1], mark(x)[2]); if (x.bad) b.arrow(x.best, '#3DBE6B'); }
+      ask(n ? `${(n + 1) >> 1}. ${local(sans[n - 1])}${x ? ': ' + mark(x)[0] : ''}<p class="soft">${x ? x.text : t(`Deine Gewinnchance: ${v} %`, `Your winning chance: ${v} %`)}</p>` : t('Tippe auf „Vor“, um die Partie abzuspielen.', 'Tap “Forward” to play through the game.'));
+      $$('#mv [data-i]').forEach(q => q.toggleAttribute('aria-current', +q.dataset.i === n)); const cur = $('#mv [aria-current]'); if (cur) { cur.setAttribute('aria-current', 'true'); $('#mv').scrollLeft = cur.offsetLeft - $('#mv').offsetLeft - $('#mv').clientWidth / 2 + 30; } else $('#mv').scrollLeft = 0;
+      $('#first').disabled = $('#prev').disabled = !n; $('#fwd').disabled = n === N;
+    };
+    $$('#mv [data-i]').forEach(q => { q.onclick = () => to(+q.dataset.i); }); $('#first').onclick = () => to(0); $('#prev').onclick = () => to(n - 1); $('#fwd').onclick = () => to(n + 1); $('#ov2').onclick = overview; to(0);
+  }
   async function show() {
     if (k >= R.keys.length) return end();
     const x = R.keys[k], at = k, [label, color, sign] = mark(x); tries = null; $('#pb').style.width = k / R.keys.length * 100 + '%'; $('#nr').textContent = `${k + 1}/${R.keys.length}`;
@@ -451,6 +477,9 @@ const light = matchMedia('(prefers-color-scheme: light)');
 function theme() {
   const m = store.get('theme', 'auto'), r = document.documentElement; if (m === 'auto') delete r.dataset.theme; else r.dataset.theme = m;
   const isLight = m === 'light' || (m === 'auto' && light.matches); $('meta[name=theme-color]').content = isLight ? '#FFFFFF' : '#000000'; window.Android?.bars(isLight);
+}
+{ // Bis Version 1.3 gab es nur die letzte Partie
+  const l = store.get('last', null); if (l) { if (!store.get('games', []).length) store.set('games', [{ ...l, id: Date.now() }]); store.set('last', null); }
 }
 { // Siege aus Version 1.0 behalten
   const old = { kruemel: 'cork', hoppel: 'chalk', zack: 'pine', klotz: 'walnut', magnolia: 'copper', basalt: 'jade', onyx: 'onyx', stockfish: 'titan' }, b = store.get('beaten', {}); if (Object.keys(b).some(k => k !== 'onyx' && old[k])) store.set('beaten', Object.fromEntries(Object.keys(b).map(k => [old[k] || k, 1])));
