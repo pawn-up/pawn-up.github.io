@@ -4,7 +4,7 @@
 #   ios/build.sh simulator   ios/build/simulator/PawnUp.app
 set -e
 cd "$(dirname "$0")"; MIN=16.0
-if [ "$1" = simulator ]; then SDK=iphonesimulator; TARGET=arm64-apple-ios$MIN-simulator; OUT=build/simulator; else SDK=iphoneos; TARGET=arm64-apple-ios$MIN; OUT=build/Payload; fi
+if [ "$1" = simulator ]; then SDK=iphonesimulator; TARGET=$(uname -m)-apple-ios$MIN-simulator; OUT=build/simulator; else SDK=iphoneos; TARGET=arm64-apple-ios$MIN; OUT=build/Payload; fi
 APP=$OUT/PawnUp.app; rm -rf $OUT; mkdir -p $APP/www
 (cd .. && cp -R index.html style.css img js data engine fonts LICENSE ios/$APP/www/)
 xcrun -sdk $SDK swiftc -target $TARGET -swift-version 5 -parse-as-library -O -o $APP/PawnUp App.swift

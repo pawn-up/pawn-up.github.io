@@ -6,10 +6,12 @@ on:
     paths: ['ios/**', 'js/**', 'style.css', 'index.html', '.github/workflows/ios.yml']
 permissions:
   contents: read
-concurrency: { group: ios-${{ github.ref }}, cancel-in-progress: true }
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   ipa:
-    runs-on: macos-latest
+    runs-on: macos-26-intel # die Macs mit Apple-Chip sind bei GitHub oft lange belegt
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
