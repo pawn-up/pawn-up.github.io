@@ -12,6 +12,7 @@ Kostenlose Schach-App auf Deutsch und Englisch: tägliches Rätsel, Taktikaufgab
 | `index.html`, `style.css`, `js/`, `data/` | die App, ohne Build-Schritt |
 | `engine/` | Stockfish 19 Lite mit einem Thread |
 | `android/` | Android-Hülle, `android/build.sh` baut die APK |
+| `ios/` | iPhone-Hülle, `ios/build.sh` baut die IPA (auf einem Mac oder über GitHub Actions), `ios/check.sh` prüft sie im Simulator |
 | `tools/` | Erzeugen und Prüfen der Aufgaben, Browsertest `tools/test.mjs` |
 
 Lokal starten: `python3 -m http.server` und http://localhost:8000 öffnen.

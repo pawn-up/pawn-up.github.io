@@ -2,7 +2,7 @@
 let mod = null, want = 0;
 const load = () => mod ||= import('./stage.js').catch(() => null);
 export const stage = {
-  show(img, name, opt) { const n = ++want; load().then(m => { if (m && n === want && img?.isConnected) requestAnimationFrame(() => n === want && img.isConnected && m.show(img, name, opt)); }); },
+  show(img, name, opt) { const n = ++want; load().then(m => { if (m && n === want && img?.isConnected) requestAnimationFrame(() => n === want && img.isConnected && m.show(img, name === 'coach' ? 'gold' : name, opt)); }); },
   hide() { want++; if (mod) load().then(m => m?.hide()); },
   fall() { const n = want; load().then(m => requestAnimationFrame(() => requestAnimationFrame(() => n === want && m?.fall()))); },
 };
