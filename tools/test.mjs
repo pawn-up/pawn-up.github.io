@@ -91,6 +91,18 @@ const tests = {
       for (let r = 0; r < n; r++) { await cell(r, +Q[id][4][r]); await cell(r, +Q[id][4][r]); } if (!(await get(p, 'queens'))?.[id]) bad++; }
     ok('Damen-Rätsel lösbar (4 Größen)', !bad); await shot(p, 'queens-won'); ok('keine Fehler (Damen)', !p.errs.length || console.log(p.errs));
   },
+  async backup() {
+    const had = { rating: 742, best: 750, hist: [600, 700], solvedN: 12, lessons: [0, 1], days: { '2026-12-24': 1 }, queens: { 0: 40, 3: 90 }, beaten: { cork: 1 }, sprint: 5, game: { bot: 'clay', me: 'w', moves: ['e2e4', 'e7e5'] } };
+    const p = await open({}, false, had); await to(p, 'settings'); await p.locator('#save').scrollIntoViewIfNeeded(); await shot(p, 'backup'); const [d] = await Promise.all([p.waitForEvent('download'), p.click('#save')]), file = await d.path(); ok('Sicherung heißt nach dem Tag', /^pawn-up-\d{4}-\d\d-\d\d\.json$/.test(d.suggestedFilename()));
+    const q = await open({}, false, { lessons: [2], queens: { 0: 30 }, sprint: 9, solvedN: 1, rating: 610 }); await to(q, 'settings'); const load = async f => { await q.setInputFiles('#file', f); await q.waitForTimeout(300); };
+    await load({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{"app":"anders"}') }); ok('Fremde Datei wird abgelehnt', /keine Sicherung/.test(await q.textContent('#toast')) && await get(q, 'rating') === 610);
+    await load({ name: 'b.json', mimeType: 'application/json', buffer: fs.readFileSync(file) }); const g = k => get(q, k);
+    ok('Beides wird zusammengeführt', await g('rating') === 742 && await g('sprint') === 9 && (await g('lessons')).sort().join() === '0,1,2' && JSON.stringify(await g('queens')) === '{"0":30,"3":90}' && (await g('beaten')).cork === 1 && (await g('days'))['2026-12-24'] === 1 && (await g('game')).moves.length === 2);
+    const evil = { app: 'pawn-up', version: 1, data: { rating: '<img src=x>', solvedN: 99, lessons: ['<b>'], beaten: { '<i>': 1 }, days: { '<u>': 1 }, game: { bot: 'cork', me: 'w', moves: ['e2e5'] } } }; await load({ name: 'e.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(evil)) }); ok('Fremde Werte werden ausgesiebt', await g('rating') === 600 && !JSON.stringify([await g('lessons'), await g('beaten'), await g('days')]).includes('<') && (await g('game')).bot === 'clay');
+    await q.evaluate(() => { window.Android = { save: (n, x) => { window.S = [n, x]; pawnup.saved(true); }, open: () => pawnup.loaded(window.S[1]), bars() {} }; }); await q.click('#save'); await q.click('#load'); ok('Weg über Android', /geladen/.test(await q.textContent('#toast')));
+    const i = await open({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1' }); await i.evaluate(() => { navigator.canShare = () => true; navigator.share = async x => { window.S = x.files[0].name; }; }); await to(i, 'settings'); await i.click('#save'); await i.waitForTimeout(200); ok('iPhone öffnet das Teilen-Menü', /^pawn-up-.*json$/.test(await i.evaluate(() => window.S)));
+    for (const x of [p, q, i]) ok('keine Fehler (Sicherung)', !x.errs.length || console.log(x.errs));
+  },
   async misc() {
     const p = await open({ locale: 'en-US', viewport: { width: 360, height: 640 }, colorScheme: 'light' }); ok('Englisch automatisch', /Puzzle of/.test(await p.textContent('main')));
     for (const h of ['home', 'daily', 'puzzles', 'train', 'learn', 'lesson-0', 'bots', 'game', 'logic', 'queens-0', 'settings']) { await to(p, h); ok('360 px: ' + h, await wide(p)); if (/daily|settings|lesson/.test(h)) await shot(p, 'en-' + h); }

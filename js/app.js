@@ -8,12 +8,14 @@ import { play as sound, moveSound } from './sound.js';
 import { stage, count } from './motion.js';
 import * as P from './puzzles.js';
 import * as Q from './queens.js';
+import { pack, unpack, merge } from './backup.js';
 import { VAL, chance, evaluate, judge, report, praise, punish } from './review.js';
 
 const app = $('#app'), nav = $('#nav');
 let screen = 0; // zählt Bildschirmwechsel, damit verspätete Aktionen alter Bildschirme nichts tun
 let cleanup = null;
 const APK = 'pawn-up.apk'; // liegt neben der Website, bei jeder neuen Version austauschen
+const IOS = /iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const go = h => { location.hash = h; };
 const pic = (n, cls = 'th') => `<img class="${cls}" src="img/${n}.webp" alt="">`;
 const toast = s => { const e = $('#toast'); e.textContent = s; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), 2600); };
@@ -403,8 +405,17 @@ async function queens(arg) {
 function settings() {
   const seg = (k, d, o) => `<div class="seg">${o.map(x => `<button data-k="${k}" data-v="${x[0]}" aria-pressed="${String(store.get(k, d)) === String(x[0])}">${x[1]}</button>`).join('')}</div>`, auto = ['auto', t('Automatisch', 'Automatic')], onoff = [[true, t('An', 'On')], [false, t('Aus', 'Off')]];
   app.innerHTML = big(t('Mehr', 'More')) + `<div class="set"><h3>${t('Sprache', 'Language')}</h3>${seg('lang', 'auto', [auto, ['de', 'Deutsch'], ['en', 'English']])}</div><div class="set"><h3>${t('Design', 'Appearance')}</h3>${seg('theme', 'auto', [auto, ['light', t('Hell', 'Light')], ['dark', t('Dunkel', 'Dark')]])}</div><div class="set"><h3>${t('Brett', 'Board')}</h3>${seg('board', 'wood', [['wood', t('Holz', 'Wood')], ['green', t('Grün', 'Green')], ['blue', t('Blau', 'Blue')], ['grey', t('Grau', 'Grey')]])}</div><div class="set"><h3>${t('Töne', 'Sounds')}</h3>${seg('sound', true, onoff)}</div><div class="set"><h3>${t('Vibration', 'Vibration')}</h3>${seg('vib', true, onoff)}</div>
+  <div class="set"><h3>${t('Fortschritt', 'Progress')}</h3><p class="soft">${t('Speichere deinen Fortschritt als Datei. Damit kannst du ihn auf ein anderes Gerät mitnehmen. Beim Laden wird beides zusammengeführt.', 'Save your progress as a file to take it to another device. Loading combines both.')}</p><div class="pair">${btn('load', t('Laden', 'Load'), 'alt')}${btn('save', t('Speichern', 'Save'))}</div><input type="file" id="file" accept=".json,application/json" hidden></div>
   ${window.Android ? '' : `<div class="set"><h3>Android</h3><a class="btn" id="apk" href="${APK}" download>${icon('down')}${t('Android-App laden', 'Get the Android app')}</a></div>`}
   <div class="set prose" style="padding-bottom:28px"><h3>${t('Über Pawn Up', 'About Pawn Up')}</h3><p>${t('Kostenlos, ohne Konto und ohne Werbung. Dein Fortschritt bleibt auf diesem Gerät.', 'Free, no account and no ads. Your progress stays on this device.')}</p><p>${t('Die Elo-Zahlen der Bots sind geschätzt. Sie beruhen auf Partien der Bots untereinander und gegen Stockfish mit begrenzter Stärke.', 'The bots\' Elo numbers are estimates, based on games between the bots and against Stockfish at limited strength.')}</p><p>${t('Aufgaben kommen mit Internet von', 'With internet, puzzles come from')} <a href="https://database.lichess.org/">Lichess</a> (CC0). ${t('Die Bots nutzen', 'The bots use')} <a href="https://github.com/nmrugg/stockfish.js">Stockfish</a> (GPLv3). ${t('Figuren auf dem Brett: Colin M. L. Burnett (GPL).', 'Board pieces: Colin M. L. Burnett (GPL).')}</p><p>${t('Freie Software unter der GPLv3.', 'Free software under the GPLv3.')} <a href="https://github.com/pawn-up/pawn-up.github.io">${t('Quellcode', 'Source code')}</a></p><p class="soft">${t('Nicht mit chess.com oder Lichess verbunden.', 'Not affiliated with chess.com or Lichess.')}</p></div>`;
+  const load = text => { try { merge(unpack(text)); } catch { toast(t('Das ist keine Sicherung von Pawn Up', 'This is not a Pawn Up backup')); return; } toast(t('Fortschritt geladen', 'Progress loaded')); };
+  // In der App übernimmt Android das Speichern und Öffnen, im Browser ein Download und das Dateifeld.
+  window.pawnup = { saved: ok => toast(ok ? t('Fortschritt gespeichert', 'Progress saved') : t('Nicht gespeichert', 'Not saved')), loaded: load };
+  $('#save').onclick = async () => { const f = pack(); if (window.Android?.save) return Android.save(f.name, f.text); const file = new File([f.text], f.name, { type: 'application/json' });
+    if (IOS && navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; } } // iPhone: „In Dateien sichern“ oder AirDrop
+    const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4); };
+  $('#load').onclick = () => window.Android?.open ? Android.open() : $('#file').click();
+  $('#file').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (f) load(f.size < 1e6 ? await f.text() : ''); };
   $$('[data-k]').forEach(b => { b.onclick = () => { const v = b.dataset.v, y = app.scrollTop; store.set(b.dataset.k, v === 'true' ? true : v === 'false' ? false : v); theme(); route(); app.scrollTop = y; }; });
 }
 const light = matchMedia('(prefers-color-scheme: light)');
@@ -416,4 +427,5 @@ function theme() {
   const old = { kruemel: 'cork', hoppel: 'chalk', zack: 'pine', klotz: 'walnut', magnolia: 'copper', basalt: 'jade', onyx: 'onyx', stockfish: 'titan' }, b = store.get('beaten', {}); if (Object.keys(b).some(k => k !== 'onyx' && old[k])) store.set('beaten', Object.fromEntries(Object.keys(b).map(k => [old[k] || k, 1])));
 }
 light.addEventListener('change', theme); addEventListener('hashchange', route); theme(); route();
+if (IOS) navigator.storage?.persist?.().catch(() => {}); // Safari räumt Daten sonst eher weg
 if ('serviceWorker' in navigator && !window.Android) navigator.serviceWorker.register('sw.js').catch(() => {});

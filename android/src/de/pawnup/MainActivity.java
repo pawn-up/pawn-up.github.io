@@ -14,8 +14,13 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
+import org.json.JSONObject;
+
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 
 /** Zeigt die mitgelieferte Web-App. Alle Dateien kommen aus der APK, nur Lichess-Aufgaben aus dem Internet. */
 public class MainActivity extends Activity {
@@ -23,7 +28,9 @@ public class MainActivity extends Activity {
     static final String HOST = "appassets.androidplatform.net";
     static final String START = "https://" + HOST + "/index.html";
     static final int DARK = 0xFF000000;
+    static final int SAVE = 1, OPEN = 2, MAX = 1000000;
     private WebView web;
+    private String backup;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -55,6 +62,40 @@ public class MainActivity extends Activity {
     @Override protected void onPause() { super.onPause(); web.onPause(); }
     @Override protected void onResume() { super.onResume(); web.onResume(); }
     @Override protected void onDestroy() { web.destroy(); super.onDestroy(); }
+
+    @Override protected void onActivityResult(int code, int result, Intent data) {
+        Uri u = result == RESULT_OK && data != null ? data.getData() : null;
+        if (code == SAVE) {
+            boolean ok = false;
+            if (u != null && backup != null) {
+                try {
+                    OutputStream out = getContentResolver().openOutputStream(u);
+                    try { out.write(backup.getBytes("UTF-8")); } finally { out.close(); }
+                    ok = true;
+                } catch (IOException | RuntimeException e) { /* wird unten gemeldet */ }
+            }
+            backup = null;
+            web.evaluateJavascript("window.pawnup && pawnup.saved(" + ok + ")", null);
+        } else if (code == OPEN && u != null) {
+            String text = "";
+            try {
+                InputStream in = getContentResolver().openInputStream(u);
+                try {
+                    ByteArrayOutputStream b = new ByteArrayOutputStream();
+                    byte[] buf = new byte[8192];
+                    int n;
+                    while (b.size() <= MAX && (n = in.read(buf)) > 0) b.write(buf, 0, n);
+                    if (b.size() <= MAX) text = b.toString("UTF-8");
+                } finally { in.close(); }
+            } catch (IOException | RuntimeException e) { /* leerer Text führt zur Fehlermeldung */ }
+            web.evaluateJavascript("window.pawnup && pawnup.loaded(" + JSONObject.quote(text) + ")", null);
+        }
+    }
+
+    private void pick(Intent i, int code) {
+        try { startActivityForResult(i.addCategory(Intent.CATEGORY_OPENABLE), code); }
+        catch (RuntimeException e) { web.evaluateJavascript("window.pawnup && pawnup.saved(false)", null); }
+    }
 
     static String mime(String p) {
         String e = p.substring(p.lastIndexOf('.') + 1);
@@ -97,6 +138,22 @@ public class MainActivity extends Activity {
     }
 
     final class Bridge {
+        /** Sichert den Fortschritt in eine Datei, deren Ort man selbst aussucht. */
+        @JavascriptInterface public void save(final String name, final String text) {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    backup = text;
+                    pick(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json").putExtra(Intent.EXTRA_TITLE, name), SAVE);
+                }
+            });
+        }
+
+        @JavascriptInterface public void open() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() { pick(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*"), OPEN); }
+            });
+        }
+
         /** Färbt Status- und Navigationsleiste passend zum hellen oder dunklen Design. */
         @JavascriptInterface public void bars(final boolean light) {
             runOnUiThread(new Runnable() {
