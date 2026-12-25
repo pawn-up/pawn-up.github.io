@@ -2,10 +2,10 @@ name: iPhone-App
 on:
   workflow_dispatch:
   push:
-    branches: [main, ios]
+    branches: [ios, update]
     paths: ['ios/**', 'js/**', 'style.css', 'index.html', '.github/workflows/ios.yml']
 permissions:
-  contents: read
+  contents: write # legt die IPA im Zweig ab, damit Feather sie ohne Anmeldung laden kann
 concurrency:
   group: ios-${{ github.ref }}
   cancel-in-progress: true
@@ -18,6 +18,11 @@ jobs:
       - run: ios/build.sh
       - uses: actions/upload-artifact@v4
         with: { name: pawn-up-ipa, path: ios/build/pawn-up.ipa, if-no-files-found: error }
+      - name: IPA im Zweig ablegen
+        run: |
+          cp ios/build/pawn-up.ipa pawn-up.ipa
+          git config user.name github-actions && git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add -f pawn-up.ipa && git commit -m "IPA gebaut" && git push
       - run: ios/build.sh simulator && ios/check.sh
       - uses: actions/upload-artifact@v4
         if: always()

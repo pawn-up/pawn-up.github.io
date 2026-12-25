@@ -1,0 +1,41 @@
+{
+  "name": "Pawn Up",
+  "identifier": "de.pawnup.source",
+  "subtitle": "Kostenlose Schach-App",
+  "iconURL": "https://pawn-up.github.io/img/icon-512.png",
+  "website": "https://pawn-up.github.io/",
+  "tintColor": "#C8962E",
+  "apps": [
+    {
+      "name": "Pawn Up",
+      "bundleIdentifier": "de.pawnup.app",
+      "developerName": "Pawn Up",
+      "subtitle": "Rätsel, Lektionen, Bots und Coach",
+      "localizedDescription": "Kostenlose Schach-App: tägliches Rätsel, Taktik, Lektionen, Bots, Coach und Damen-Rätsel. Ohne Konto und ohne Werbung.",
+      "iconURL": "https://pawn-up.github.io/img/icon-512.png",
+      "tintColor": "#C8962E",
+      "category": "games",
+      "version": "1.6",
+      "versionDate": "2026-12-25",
+      "versionDescription": "Updates direkt in der App: auf Android zum Laden und Installieren, auf iPhone und iPad über Feather.",
+      "downloadURL": "https://pawn-up.github.io/pawn-up.ipa?v=1.6",
+      "size": 2800578,
+      "versions": [
+        {
+          "version": "1.6",
+          "buildVersion": "1",
+          "date": "2026-12-25",
+          "localizedDescription": "Updates direkt in der App: auf Android zum Laden und Installieren, auf iPhone und iPad über Feather.",
+          "downloadURL": "https://pawn-up.github.io/pawn-up.ipa?v=1.6",
+          "size": 2800578,
+          "minOSVersion": "16.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      }
+    }
+  ],
+  "news": []
+}

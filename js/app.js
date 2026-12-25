@@ -1,6 +1,7 @@
 import { Chess } from './chess.js';
 import { store, lang, t, esc, $, $$, wait, dayKey, shift, parse, uci } from './util.js';
 import { icon, glyph } from './art.js';
+import { VERSION, check as findUpdate, due, install } from './update.js';
 import { Board, SHINE } from './board.js';
 import { search, stop } from './engine.js';
 import { BOTS, botOf, choose, coachLevel } from './bots.js';
@@ -18,6 +19,7 @@ let cleanup = null;
 const APK = 'pawn-up.apk'; // liegt neben der Website, bei jeder neuen Version austauschen
 /** Die App-Hülle: in der APK von Android gestellt, in der IPA von iOS, im Browser leer. */
 const SHELL = window.Android || window.iOSApp;
+let update = null; // gefundene neuere App-Version
 const IOS = /iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const go = h => { location.hash = h; };
 const pic = (n, cls = 'th') => `<img class="${cls}" src="img/${n === 'coach' ? 'gold' : n}.webp" alt="">`;
@@ -505,9 +507,16 @@ function settings() {
   app.innerHTML = big(t('Mehr', 'More')) + `<div class="set"><h3>${t('Sprache', 'Language')}</h3>${seg('lang', 'auto', [auto, ['de', 'Deutsch'], ['en', 'English']])}</div><div class="set"><h3>${t('Design', 'Appearance')}</h3>${seg('theme', 'auto', [auto, ['light', t('Hell', 'Light')], ['dark', t('Dunkel', 'Dark')]])}</div><div class="set"><h3>${t('Brett', 'Board')}</h3>${seg('board', 'wood', [['wood', t('Holz', 'Wood')], ['green', t('Grün', 'Green')], ['blue', t('Blau', 'Blue')], ['grey', t('Grau', 'Grey')]])}</div><div class="set"><h3>${t('Töne', 'Sounds')}</h3>${seg('sound', true, onoff)}</div><div class="set"><h3>${t('Vibration', 'Vibration')}</h3>${seg('vib', true, onoff)}</div>
   <div class="set"><h3>${t('Fortschritt', 'Progress')}</h3><p class="soft">${t('Speichere deinen Fortschritt als Datei. Damit kannst du ihn auf ein anderes Gerät mitnehmen. Beim Laden wird beides zusammengeführt.', 'Save your progress as a file to take it to another device. Loading combines both.')}</p><div class="pair">${btn('load', t('Laden', 'Load'), 'alt')}${btn('save', t('Speichern', 'Save'))}</div><input type="file" id="file" accept=".json,application/json" hidden></div>
   ${SHELL ? '' : `<div class="set"><h3>${t('Ohne Internet', 'Offline')}</h3><p class="soft" id="off">${t('Pawn Up wird gerade auf dieses Gerät geladen …', 'Pawn Up is being saved to this device …')}</p>${IOS && !navigator.standalone ? `<p>${t('Tippe in Safari auf „Teilen“ und dann auf „Zum Home-Bildschirm“. Öffne Pawn Up danach einmal mit Internet über das neue Symbol.', 'In Safari, tap Share, then "Add to Home Screen". Then open Pawn Up once from the new icon while you are online.')}</p>` : ''}</div>`}
+  ${SHELL ? `<div class="set"><h3>Updates</h3><p class="soft" id="uptext" aria-live="polite">Pawn Up ${VERSION}</p>${btn('up', t('Nach Updates suchen', 'Check for updates'), 'alt')}</div>` : ''}
   ${SHELL || IOS ? '' : `<div class="set"><h3>Android</h3><a class="btn" id="apk" href="${APK}" download>${icon('down')}${t('Android-App laden', 'Get the Android app')}</a></div>`}
   <div class="set prose" style="padding-bottom:28px"><h3>${t('Über Pawn Up', 'About Pawn Up')}</h3><p>${t('Kostenlos, ohne Konto und ohne Werbung. Dein Fortschritt bleibt auf diesem Gerät.', 'Free, no account and no ads. Your progress stays on this device.')}</p><p>${t('Die Elo-Zahlen der Bots sind geschätzt. Sie beruhen auf Partien der Bots untereinander und gegen Stockfish mit begrenzter Stärke.', 'The bots\' Elo numbers are estimates, based on games between the bots and against Stockfish at limited strength.')}</p><p>${t('Aufgaben kommen mit Internet von', 'With internet, puzzles come from')} <a href="https://database.lichess.org/">Lichess</a> (CC0). ${t('Die Bots nutzen', 'The bots use')} <a href="https://github.com/nmrugg/stockfish.js">Stockfish</a> (GPLv3). ${t('Figuren auf dem Brett: Colin M. L. Burnett (GPL).', 'Board pieces: Colin M. L. Burnett (GPL).')}</p><p>${t('Freie Software unter der GPLv3.', 'Free software under the GPLv3.')} <a href="https://github.com/pawn-up/pawn-up.github.io">${t('Quellcode', 'Source code')}</a></p><p class="soft">${t('Nicht mit chess.com oder Lichess verbunden.', 'Not affiliated with chess.com or Lichess.')}</p></div>`;
   if (!SHELL) offline.then(ok => { const e = $('#off'); if (e) e.textContent = ok ? t('Bereit. Pawn Up läuft jetzt auch ohne Internet.', 'Ready. Pawn Up now works without internet too.') : t('Dieser Browser kann Pawn Up nicht für unterwegs speichern.', 'This browser cannot save Pawn Up for offline use.'); });
+  if (SHELL) {
+    const b = $('#up'), say = (s, free = true) => { const e = $('#uptext'); if (e) e.textContent = s; b.disabled = !free; };
+    const offer = v => { say(`${t('Neu', 'New')}: Pawn Up ${v.version}. ${t(v.de, v.en)}`); b.className = 'btn'; b.textContent = window.Android ? t('Laden und installieren', 'Download and install') : t('In Feather öffnen', 'Open in Feather'); b.onclick = () => { if (!window.Android) window.pawnupUpdate = () => say(t('Feather ist auf diesem Gerät nicht installiert.', 'Feather is not installed on this device.')); install(v, say); }; };
+    b.onclick = async () => { say(t('Suche …', 'Checking …'), false); try { update = await findUpdate(); if (update) { b.disabled = false; offer(update); } else say(t(`Pawn Up ${VERSION} ist aktuell.`, `Pawn Up ${VERSION} is up to date.`)); } catch { say(t('Keine Verbindung. Versuch es später noch einmal.', 'No connection. Please try again later.')); } };
+    if (update) offer(update);
+  }
   const load = text => { try { merge(unpack(text)); } catch { toast(t('Das ist keine Sicherung von Pawn Up', 'This is not a Pawn Up backup')); return; } toast(t('Fortschritt geladen', 'Progress loaded')); };
   // In der App übernimmt das Gerät das Speichern und Öffnen, im Browser ein Download und das Dateifeld.
   window.pawnup = { saved: ok => toast(ok ? t('Fortschritt gespeichert', 'Progress saved') : t('Nicht gespeichert', 'Not saved')), loaded: load };
@@ -529,6 +538,11 @@ function theme() {
 { // Siege aus Version 1.0 behalten
   const old = { kruemel: 'cork', hoppel: 'chalk', zack: 'pine', klotz: 'walnut', magnolia: 'copper', basalt: 'jade', onyx: 'onyx', stockfish: 'titan' }, b = store.get('beaten', {}); if (Object.keys(b).some(k => k !== 'onyx' && old[k])) store.set('beaten', Object.fromEntries(Object.keys(b).map(k => [old[k] || k, 1])));
 }
+/** Zweimal am Tag still nach einer neuen App-Version sehen und sie einmal anbieten. */
+if (SHELL && due()) setTimeout(() => findUpdate().then(v => {
+  update = v; if (!v || store.get('upseen', '') === v.version || /^#(game|daily|train|sprint)/.test(location.hash)) return; store.set('upseen', v.version);
+  const d = sheet(`<h2>Pawn Up ${v.version}</h2><p class="soft">${esc(t(v.de, v.en))}</p>${btn('upgo', t('Zum Update', 'Go to update'))}${btn('uplater', t('Später', 'Later'), 'alt')}`); $('#upgo').onclick = () => { d.close(); go('settings'); }; $('#uplater').onclick = () => d.close();
+}).catch(() => {}), 2500);
 /** Wird wahr, sobald alle Dateien auf dem Gerät liegen. */
 const offline = !SHELL && 'serviceWorker' in navigator ? navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => true, () => false) : Promise.resolve(false);
 if (!store.get('offline', false)) offline.then(ok => { if (ok) { store.set('offline', true); toast(t('Pawn Up läuft jetzt auch ohne Internet', 'Pawn Up now works offline too')); } });
