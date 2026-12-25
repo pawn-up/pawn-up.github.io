@@ -79,7 +79,12 @@ export class Board {
     if (this.chess.isCheckmate()) this.topple(this.chess.findPiece({ type: 'k', color: this.chess.turn() })[0]);
     return m;
   }
-  clearFx() { this.fx?.remove(); this.fx = null; }
+  /** Pfeil von Feld zu Feld: Rot zeigt die Strafe, Grün den besseren Zug. */
+  arrow(u, color) {
+    this.arr?.remove(); const p = s => this.xy(s).map(v => v * 100 + 50), [x, y] = p(u.slice(0, 2)), [X, Y] = p(u.slice(2, 4)), n = Math.hypot(X - x, Y - y), a = (X - x) / n, c = (Y - y) / n, q = (l, w) => `${x + a * l - c * w},${y + c * l + a * w}`, d = this.arr = document.createElement('div'); d.className = 'arr';
+    d.innerHTML = `<svg viewBox="0 0 800 800"><polygon fill="${color}" points="${q(28, 10)} ${q(n - 36, 10)} ${q(n - 36, 28)} ${q(n + 6, 0)} ${q(n - 36, -28)} ${q(n - 36, -10)} ${q(28, -10)}"/></svg>`; this.el.append(d); if (!CALM()) d.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
+  }
+  clearFx() { this.fx?.remove(); this.fx = null; this.arr?.remove(); this.arr = null; }
   undo() { this.clearFx(); const m = this.chess.undo(); const h = this.chess.history({ verbose: true }).at(-1); this.last = h ? [h.from, h.to] : []; this.sel = null; this.hints = []; this.sync(m ? { from: m.to, to: m.from } : null); return m; }
   hint(...s) { this.hints = s; this.mark(); }
   own(s) { const p = s && this.chess.get(s); return p && p.color === this.chess.turn(); }

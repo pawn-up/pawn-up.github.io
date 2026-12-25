@@ -1,0 +1,37 @@
+// Fortschritt als Datei sichern und wieder laden. Laden führt zusammen: Es geht nie etwas verloren.
+import { Chess } from './chess.js';
+import { store, dayKey, parse } from './util.js';
+import { BOTS, botOf } from './bots.js';
+
+const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+const list = (v, ok) => Array.isArray(v) ? v.filter(ok) : [];
+const map = (v, key, val) => Object.fromEntries(Object.entries(v && typeof v === 'object' ? v : {}).filter(([k, x]) => key(k) && val(x)));
+const KEYS = ['rating', 'best', 'hist', 'seen', 'solvedN', 'sprint', 'days', 'lessons', 'queens', 'beaten', 'game'];
+
+export function pack() {
+  const data = {}; for (const k of KEYS) { const v = store.get(k, null); if (v !== null) data[k] = v; }
+  return { name: `pawn-up-${dayKey()}.json`, text: JSON.stringify({ app: 'pawn-up', version: 1, date: dayKey(), data }) };
+}
+function game(g) {
+  try { if (!botOf(g.bot) || !'wb'.includes(g.me) || g.me.length !== 1) return null; const c = new Chess(), moves = g.moves.slice(0, 1000).map(u => { c.move(parse(u)); return u.slice(0, 5); }); return c.isGameOver() ? null : { bot: botOf(g.bot).id, me: g.me, moves }; } catch { return null; }
+}
+/** Liest eine Sicherung und behält nur Werte, die Pawn Up selbst geschrieben haben kann. */
+export function unpack(text) {
+  const o = JSON.parse(text); if (o?.app !== 'pawn-up' || o.version !== 1 || !o.data) throw new Error('keine Sicherung'); const d = o.data, r = v => int(v, 100, 4000);
+  return {
+    rating: r(d.rating) ? d.rating : 600, best: r(d.best) ? d.best : 600, solvedN: int(d.solvedN, 0, 1e7) ? d.solvedN : 0, sprint: int(d.sprint, 0, 1e4) ? d.sprint : 0,
+    hist: list(d.hist, r).slice(-30), seen: list(d.seen, x => typeof x === 'string' && /^\w{1,12}$/.test(x)).slice(-600), lessons: list(d.lessons, x => int(x, 0, 99)),
+    days: map(d.days, k => /^\d{4}-\d\d-\d\d$/.test(k), x => x === 1), queens: map(d.queens, k => /^\d{1,3}$/.test(k), x => int(x, 1, 1e9)), beaten: map(d.beaten, k => BOTS.some(b => b.id === k), x => x === 1), game: game(d.game),
+  };
+}
+/** Führt eine Sicherung mit dem Stand auf diesem Gerät zusammen. */
+export function merge(d) {
+  const old = (k, v) => store.get(k, v);
+  // Wertung und Verlauf gehören zusammen und kommen von dort, wo mehr Aufgaben gelöst sind.
+  if (d.solvedN > old('solvedN', 0) || (d.solvedN === old('solvedN', 0) && d.hist.length > old('hist', []).length)) for (const k of ['rating', 'hist', 'seen', 'solvedN']) store.set(k, d[k]);
+  store.set('best', Math.max(d.best, old('best', 600))); store.set('sprint', Math.max(d.sprint, old('sprint', 0)));
+  store.set('lessons', [...new Set([...old('lessons', []), ...d.lessons])]);
+  store.set('days', { ...d.days, ...old('days', {}) }); store.set('beaten', { ...d.beaten, ...old('beaten', {}) });
+  const q = { ...old('queens', {}) }; for (const k in d.queens) q[k] = Math.min(q[k] || 1e9, d.queens[k]); store.set('queens', q);
+  if (d.game && !old('game', null)) store.set('game', d.game);
+}

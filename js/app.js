@@ -8,11 +8,14 @@ import { play as sound, moveSound } from './sound.js';
 import { stage, count } from './motion.js';
 import * as P from './puzzles.js';
 import * as Q from './queens.js';
+import { pack, unpack, merge } from './backup.js';
+import { VAL, chance, evaluate, judge, report, praise, punish } from './review.js';
 
 const app = $('#app'), nav = $('#nav');
 let screen = 0; // zählt Bildschirmwechsel, damit verspätete Aktionen alter Bildschirme nichts tun
 let cleanup = null;
 const APK = 'pawn-up.apk'; // liegt neben der Website, bei jeder neuen Version austauschen
+const IOS = /iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const go = h => { location.hash = h; };
 const pic = (n, cls = 'th') => `<img class="${cls}" src="img/${n}.webp" alt="">`;
 const toast = s => { const e = $('#toast'); e.textContent = s; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), 2600); };
@@ -32,8 +35,8 @@ function sheet(html) {
 }
 
 const TABS = [['home', 'home', 'Heute', 'Today'], ['puzzles', 'tactic', 'Rätsel', 'Puzzles'], ['bots', 'play', 'Spielen', 'Play'], ['learn', 'learn', 'Lernen', 'Learn'], ['settings', 'more', 'Mehr', 'More']];
-const ROUTES = { home, puzzles, tactics: puzzles, learn, bots, logic, daily, train, sprint, lesson, game, queens, settings };
-const depth = h => { const n = h.split('-')[0]; return TABS.some(x => x[0] === n) ? 0 : ['queens', 'game'].includes(n) ? 2 : 1; };
+const ROUTES = { home, puzzles, tactics: puzzles, learn, bots, logic, daily, train, sprint, lesson, game, review, queens, settings };
+const depth = h => { const n = h.split('-')[0]; return TABS.some(x => x[0] === n) ? 0 : ['queens', 'game', 'review'].includes(n) ? 2 : 1; };
 let at = null;
 function route() {
   const h = location.hash.slice(1) || 'home', dir = at === null ? '' : depth(h) > depth(at) ? 'push' : depth(h) < depth(at) ? 'pop' : 'fade'; at = h;
@@ -61,10 +64,10 @@ const flame = () => `<span class="fl" role="img" aria-label="${t(`Serie: ${strea
 const goal = p => { const n = [1, 2, 3].find(i => p.themes.includes('mateIn' + i)), w = side(p.fen) === 'w'; return n ? t(`${w ? 'Weiß' : 'Schwarz'} setzt matt in ${n === 1 ? 'einem Zug' : n + ' Zügen'}.`, `${w ? 'White' : 'Black'} mates in ${n === 1 ? 'one move' : n + ' moves'}.`) : t(`${w ? 'Weiß' : 'Schwarz'} am Zug: Finde den besten Zug.`, `${w ? 'White' : 'Black'} to move: find the best move.`); };
 async function home() {
   const my = screen, L = await lessons(); if (my !== screen) return;
-  const s = store.get('daily', null), today = s?.day === dayKey() ? s : null, g = savedGame(), dn = store.get('lessons', []), nx = L.findIndex((_, i) => !dn.includes(i)), r = store.get('rating', 600), qs = Object.keys(store.get('queens', {})).length;
+  const s = store.get('daily', null), today = s?.day === dayKey() ? s : null, g = savedGame(), last = store.get('last', null), dn = store.get('lessons', []), nx = L.findIndex((_, i) => !dn.includes(i)), r = store.get('rating', 600), qs = Object.keys(store.get('queens', {})).length;
   const face = ['gold', 'steel', 'copper', 'jade', 'walnut', 'marble', 'onyx'][new Date().getDay()];
   app.innerHTML = big(t('Heute', 'Today'), flame()) + `<button class="hero" data-go="daily">${pic(face, '')}<span><h2>${t('Rätsel<br>des Tages', 'Puzzle of<br>the day')}</h2><span class="soft" id="goal">${today?.state === 'won' ? t('Heute gelöst. Morgen kommt ein neues.', 'Solved. A new one comes tomorrow.') : today?.state ? t('Morgen kommt ein neues.', 'A new one comes tomorrow.') : today ? goal(today.p) : '&nbsp;'}</span><span class="btn">${today?.state ? t('Ansehen', 'View') : t('Lösen', 'Solve')}</span></span></button>
-  <div class="list">${g ? row('game', pic(botOf(g.bot).id), t(`Partie gegen ${botOf(g.bot).name}`, `Game against ${botOf(g.bot).name}`), t('Weiterspielen, Zug ', 'Continue, move ') + ((g.moves.length >> 1) + 1)) : ''}
+  <div class="list">${g ? row('game', pic(botOf(g.bot).id), t(`Partie gegen ${botOf(g.bot).name}`, `Game against ${botOf(g.bot).name}`), t('Weiterspielen, Zug ', 'Continue, move ') + ((g.moves.length >> 1) + 1)) : last && !last.seen ? row('review', pic(last.bot), t('Letzte Partie analysieren', 'Review your last game'), t(`Gegen ${botOf(last.bot).name}`, `Against ${botOf(last.bot).name}`)) : ''}
   ${nx < 0 ? '' : row('lesson-' + nx, `<span class="th g">${glyph(L[nx].type)}</span>`, t('Nächste Lektion', 'Next lesson'), esc(t(L[nx].de, L[nx].en)))}
   ${row('train', `<span class="th g">${glyph('n')}</span>`, t('Taktik üben', 'Train tactics'), `${t('Deine Wertung', 'Your rating')}: ${r}`)}
   ${row('logic', `<span class="th g">${glyph('q')}</span>`, t('Damen-Rätsel', 'Queens puzzle'), t(`${qs} von 120 gelöst`, `${qs} of 120 solved`))}</div>
@@ -210,7 +213,10 @@ async function lesson(arg) {
   async function onMove(u) {
     b.locked = true; const m = b.play(u);
     if (s.moves.includes(u)) { moveSound(m); b.badge(u.slice(2, 4), '#3DBE6B', '✓'); sound('good'); done('good', t('Richtig', 'Correct'), esc(t(s.pd, s.pe)), btn('nx', t('Weiter', 'Continue'))); cont(); return; }
-    b.badge(u.slice(2, 4), '#E5484D', '✕'); b.shake(); sound('bad'); $('#hint').textContent = t('Noch nicht. Tipp zeigen?', 'Not yet. Show a hint?'); await wait(600); if (my !== screen) return; b.undo(); b.locked = false;
+    b.badge(u.slice(2, 4), '#E5484D', '✕'); b.shake(); sound('bad'); const p = punish(b.chess, m), at = k; await wait(p ? 750 : 600); if (my !== screen || at !== k) return;
+    if (!p) { $('#hint').textContent = t('Noch nicht. Tipp zeigen?', 'Not yet. Show a hint?'); b.undo(); b.locked = false; return; }
+    if (p.u) { moveSound(b.play(p.u)); b.badge(p.u.slice(2, 4), '#E5484D', '✕'); }
+    done('bad', p.text, t('Such einen anderen Zug.', 'Look for another move.'), btn('again', t('Noch einmal', 'Try again'))); $('#again').onclick = show;
   }
   show();
 }
@@ -227,7 +233,6 @@ function bots() {
   if (g) $('#cont').onclick = () => go('game');
   $('#play').onclick = () => { store.set('game', { bot: BOTS[i].id, me: c === '?' ? 'wb'[Math.random() * 2 | 0] : c, moves: [] }); go('game'); }; show();
 }
-const VAL = { p: 1, n: 3, b: 3, r: 5, q: 9 };
 const GRADE = [[25, 'Starker Zug', 'Strong move', '#3DBE6B'], [80, 'Guter Zug', 'Good move', '#8FBF4F'], [180, 'Ungenau', 'Inaccurate', '#F2C037'], [350, 'Fehler', 'Mistake', '#F08A3C'], [1e9, 'Patzer', 'Blunder', '#E5484D']];
 function game() {
   const my = screen, g = savedGame(); if (!g) return go('bots');
@@ -277,10 +282,10 @@ function game() {
     finish('d', c.isStalemate() ? t('Patt', 'Stalemate') : c.isThreefoldRepetition() ? t('Dreimal dieselbe Stellung', 'Same position three times') : c.isInsufficientMaterial() ? t('Zu wenig Figuren zum Mattsetzen', 'Not enough pieces to give mate') : t('50 Züge ohne Schlagen oder Bauernzug', '50 moves without a capture or pawn move'));
   }
   function finish(r, why) {
-    over = true; lock(); store.set('game', null); if (r === 'w') store.set('beaten', { ...store.get('beaten', {}), [bot.id]: 1 }); sound(r === 'w' ? 'end' : r === 'l' ? 'bad' : 'move'); info(); talk(why);
+    over = true; lock(); store.set('game', null); if (g.moves.length > 5) store.set('last', { bot: bot.id, me: g.me, moves: g.moves }); if (r === 'w') store.set('beaten', { ...store.get('beaten', {}), [bot.id]: 1 }); sound(r === 'w' ? 'end' : r === 'l' ? 'bad' : 'move'); info(); talk(why);
     const G = g.grades.filter(x => x != null), nxt = BOTS[BOTS.indexOf(bot) + 1], again = (id, me) => { store.set('game', { bot: id, me, moves: [] }); route(); };
     $('.tools').outerHTML = `<div class="dock"><div class="pair">${btn('other', t('Anderer Bot', 'Other bot'), 'alt')}${btn('re2', t('Revanche', 'Rematch'))}</div></div>`; $('#other').onclick = () => go('bots'); $('#re2').onclick = () => again(bot.id, g.me === 'w' ? 'b' : 'w');
-    setTimeout(() => { if (my !== screen) return; const d = sheet(`${pic(bot.id, '')}<h2>${r === 'w' ? t('Gewonnen', 'You won') : r === 'l' ? t('Verloren', 'You lost') : t('Remis', 'Draw')}</h2><p class="soft">${why}</p>${G.length ? `<div class="stats"><span><b>${G.filter(x => x < 2).length}</b>${t('gute Züge', 'good moves')}</span><span><b>${G.filter(x => x === 2).length}</b>${t('ungenau', 'inaccurate')}</span><span><b>${G.filter(x => x > 2).length}</b>${t('Fehler', 'mistakes')}</span></div>` : ''}<div class="pair">${btn('look', t('Partie ansehen', 'View game'), 'alt')}${btn('re', r === 'w' && nxt ? t(`Weiter zu ${nxt.name}`, `Next: ${nxt.name}`) : t('Revanche', 'Rematch'))}</div>`); stage.show(d.querySelector('img'), bot.id, { spin: r !== 'w', wide: r === 'w' }); if (r === 'w') stage.fall(); d.addEventListener('close', () => stage.hide()); d.querySelector('#look').onclick = () => d.close(); d.querySelector('#re').onclick = () => { d.close(); r === 'w' && nxt ? again(nxt.id, g.me) : again(bot.id, g.me === 'w' ? 'b' : 'w'); }; }, 700);
+    setTimeout(() => { if (my !== screen) return; const d = sheet(`${pic(bot.id, '')}<h2>${r === 'w' ? t('Gewonnen', 'You won') : r === 'l' ? t('Verloren', 'You lost') : t('Remis', 'Draw')}</h2><p class="soft">${why}</p>${G.length ? `<div class="stats"><span><b>${G.filter(x => x < 2).length}</b>${t('gute Züge', 'good moves')}</span><span><b>${G.filter(x => x === 2).length}</b>${t('ungenau', 'inaccurate')}</span><span><b>${G.filter(x => x > 2).length}</b>${t('Fehler', 'mistakes')}</span></div>` : ''}${g.moves.length > 5 ? btn('ana', t('Partie analysieren', 'Review game')) : ''}<div class="pair">${btn('look', t('Partie ansehen', 'View game'), 'alt')}${btn('re', r === 'w' && nxt ? t(`Weiter zu ${nxt.name}`, `Next: ${nxt.name}`) : t('Revanche', 'Rematch'), g.moves.length > 5 ? 'alt' : '')}</div>`); stage.show(d.querySelector('img'), bot.id, { spin: r !== 'w', wide: r === 'w' }); if (r === 'w') stage.fall(); d.addEventListener('close', () => stage.hide()); d.querySelector('#look').onclick = () => d.close(); if (d.querySelector('#ana')) d.querySelector('#ana').onclick = () => { d.close(); go('review'); }; d.querySelector('#re').onclick = () => { d.close(); r === 'w' && nxt ? again(nxt.id, g.me) : again(bot.id, g.me === 'w' ? 'b' : 'w'); }; }, 700);
   }
   $('#prev').onclick = () => jump((view ?? g.moves.length) - 1); $('#fwd').onclick = () => jump(view + 1);
   $('#undo').onclick = () => { if (busy || over) return; do { c.undo(); g.moves.pop(); } while (g.moves.length && !mine()); g.grades.length = Math.min(g.grades.length, g.moves.length); store.set('game', g); view = null; known = null; turnNo++; stop(); sync(); talk(''); reply(); };
@@ -296,6 +301,65 @@ function game() {
 }
 /** Deutsche Buchstaben für die Figuren: Nf3 wird Sf3. */
 const local = san => lang() === 'de' ? san.replace(/[NBRQK]/g, x => ({ N: 'S', B: 'L', R: 'T', Q: 'D', K: 'K' })[x]) : san;
+
+/* ---------- Analyse ---------- */
+async function review() {
+  const my = screen, g = store.get('last', null); if (!g) return go('bots');
+  const bot = botOf(g.bot), start = new Chess().fen(), here = () => my === screen, title = t('Analyse', 'Review');
+  let b, R, k = 0, fixed = 0, fen = '', tries = null;
+  const place = n => { b.set(start, g.me === 'b'); g.moves.slice(0, n).forEach(u => { const m = b.chess.move(parse(u)); b.last = [m.from, m.to]; }); b.sync(); fen = b.chess.fen(); b.locked = true; };
+  const page = dock => { app.innerHTML = boardPage(top(title, 'home', '<span id="nr"></span>') + '<div class="pad"><div class="bar"><i id="pb" style="width:0"></i></div></div>', dock); b = new Board($('#board'), { onMove }); };
+  const rematch = () => { store.set('game', { bot: bot.id, me: g.me === 'w' ? 'b' : 'w', moves: [] }); go('game'); };
+  if (!g.eval) { // Während Stockfish rechnet, läuft die Partie im Zeitraffer
+    page(''); place(0); ask(t('Stockfish sieht sich deine Partie an', 'Stockfish is looking at your game'));
+    try { const E = await evaluate(g.moves, search, async i => { $('#pb').style.width = (i + 1) / (g.moves.length + 1) * 100 + '%'; if (i) b.play(g.moves[i - 1]); await wait(70); }, here); if (!E) return; g.eval = E; } catch { if (here()) ask(t('Stockfish startet auf diesem Gerät nicht.', 'Stockfish does not start on this device.'), 'bad'); return; }
+    await wait(500); if (!here()) return;
+  }
+  g.seen = true; store.set('last', g); R = report(g.moves, g.eval, g.me, bot.name); const wrong = R.keys.filter(x => x.bad).length; overview();
+
+  function overview() {
+    const n = R.curve.length - 1, X = i => i / n * 100, pts = R.curve.map((v, i) => `${X(i)},${100 - v}`).join(' ');
+    app.innerHTML = top(title, 'home') + `<div class="acc"><div><strong id="acc">0</strong><span class="soft">${t('deine Genauigkeit in Prozent', 'your accuracy in percent')}</span></div><div>${pic(bot.id)}<span><b>${bot.name}</b><span class="soft">${R.foe} %</span></span></div></div>
+    <div class="curve" role="img" aria-label="${t('Verlauf der Partie, oben stehst du besser', 'Course of the game, you are better at the top')}"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><polygon points="0,100 ${pts} 100,100"/><path d="M0 50H100"/></svg>${R.keys.map(x => `<i style="left:${X(x.i + 1)}%;top:${100 - R.curve[x.i + 1]}%;background:${mark(x)[1]}"></i>`).join('')}</div>
+    <p class="pad soft" style="padding-top:10px">${t('Oben stehst du besser, unten', 'You are better at the top,')} ${bot.name}${t('.', ' at the bottom.')}</p>
+    <div class="list">${R.keys.map((x, i) => `<button class="row" data-k="${i}" style="min-height:58px"><i class="mk" style="background:${mark(x)[1]}">${mark(x)[2]}</i><span><b>${x.no}. ${local(x.san)}</b></span><em class="soft">${mark(x)[0]}</em>${icon('chev')}</button>`).join('') || `<p style="padding-block:14px">${t('Kein grober Fehler in dieser Partie. Stark gespielt.', 'No big mistakes in this game. Well played.')}</p>`}</div>
+    <div class="foot">${R.keys.length ? btn('go', R.keys.length === 1 ? t('Schlüsselzug ansehen', 'See the key move') : t(`${R.keys.length} Schlüsselzüge ansehen`, `See ${R.keys.length} key moves`)) : btn('re', t('Revanche', 'Rematch'))}</div>`;
+    count($('#acc'), 0, R.me); $$('[data-k]').forEach(x => { x.onclick = () => begin(+x.dataset.k); }); if ($('#go')) $('#go').onclick = () => begin(0); else $('#re').onclick = rematch;
+  }
+  function mark(x) { return x.bad ? x.big ? [t('Patzer', 'Blunder'), '#E5484D', '??'] : [t('Fehler', 'Mistake'), '#F08A3C', '?'] : [t('Stark', 'Strong'), '#3DBE6B', '★']; }
+  function begin(i) { page(''); k = i; show(); }
+  async function show() {
+    if (k >= R.keys.length) return end();
+    const x = R.keys[k], at = k, [label, color, sign] = mark(x); tries = null; $('#pb').style.width = k / R.keys.length * 100 + '%'; $('#nr').textContent = `${k + 1}/${R.keys.length}`;
+    place(x.i); ask(`${x.no}. ${local(x.san)}: ${label}<p class="soft">${x.text}</p>`);
+    $('#dock').className = 'dock'; $('#dock').innerHTML = `<div class="pair">${btn('nx', t('Weiter', 'Continue'), x.bad ? 'alt' : '')}${x.bad ? btn('try', t('Selbst versuchen', 'Try it yourself')) : ''}</div>`; $('#nx').onclick = next; if (x.bad) $('#try').onclick = retry;
+    const still = () => here() && at === k && !tries; await wait(450); if (!still()) return; moveSound(b.play(x.u)); b.badge(x.u.slice(2, 4), color, sign);
+    if (x.hit) { await wait(650); if (still()) b.arrow(x.hit, '#E5484D'); }
+  }
+  function next() { k++; show(); }
+  function retry() {
+    const x = R.keys[k]; tries = { n: 0, hint: 0 }; place(x.i); b.locked = false; ask(t('Finde einen besseren Zug.', 'Find a better move.')); $('#dock').className = 'dock';
+    $('#dock').innerHTML = `<div class="pair">${btn('hint', t('Tipp', 'Hint'), 'alt')}${btn('sol', t('Lösung', 'Solution'), 'alt')}</div>`;
+    $('#hint').onclick = () => { if (!b.locked) { if (tries.hint++) b.arrow(x.best, '#3DBE6B'); b.hint(x.best.slice(0, 2)); } };
+    $('#sol').onclick = () => { if (b.locked) return; tries.shown = true; solved(x.best); };
+  }
+  function solved(u) {
+    const x = R.keys[k], text = praise(fen, u, g.eval[x.i]), own = !tries.shown; b.locked = true; const m = b.play(u); moveSound(m); b.badge(u.slice(2, 4), '#3DBE6B', own ? '✓' : '★'); if (own) { if (!x.fixed) fixed++; x.fixed = true; sound('good'); }
+    ask(local(m.san)); done(own ? 'good' : '', own ? t('Besser', 'Better') : t('So ging es', 'This was it'), text, btn('nx', t('Weiter', 'Continue'))); $('#nx').onclick = next;
+  }
+  async function onMove(u) {
+    const x = R.keys[k], mine = tries, still = () => here() && mine === tries; b.locked = true; if (u === x.best) return solved(u);
+    const c = new Chess(fen); c.move(parse(u)); let good = c.isCheckmate(), m = null;
+    if (!good && u !== x.u) { m = b.play(u); moveSound(m); let e; try { e = await judge(c, start, [...g.moves.slice(0, x.i), u], search); } catch { return; } if (!still()) return; good = chance(g.eval[x.i].cp) - chance(-e.cp) < 5; if (good) { b.undo(); return solved(u); } }
+    if (good) return solved(u); if (!m) b.play(u);
+    b.badge(u.slice(2, 4), '#E5484D', '✕'); b.shake(); sound('bad'); ask(u === x.u ? t('Das war der Zug aus der Partie. Such einen anderen.', 'That was the move from the game. Look for another.') : t('Noch nicht. Es gibt etwas Besseres.', 'Not yet. There is something better.'), 'bad');
+    await wait(700); if (!still()) return; place(x.i); b.locked = false;
+  }
+  function end() {
+    $('#pb').style.width = '100%'; $('#nr').textContent = ''; place(g.moves.length); sound('end'); ask(t('Analyse geschafft', 'Review complete'));
+    done('good', wrong ? t(`${fixed} von ${wrong} ${wrong === 1 ? 'Fehler' : 'Fehlern'} selbst verbessert`, `You fixed ${fixed} of ${wrong} ${wrong === 1 ? 'mistake' : 'mistakes'}`) : t('Kein grober Fehler', 'No big mistakes'), '', btn('ov', t('Übersicht', 'Overview'), 'alt') + btn('re', t('Revanche', 'Rematch'))); $('#ov').onclick = overview; $('#re').onclick = rematch;
+  }
+}
 
 /* ---------- Damen-Rätsel ---------- */
 async function logic() {
@@ -341,8 +405,17 @@ async function queens(arg) {
 function settings() {
   const seg = (k, d, o) => `<div class="seg">${o.map(x => `<button data-k="${k}" data-v="${x[0]}" aria-pressed="${String(store.get(k, d)) === String(x[0])}">${x[1]}</button>`).join('')}</div>`, auto = ['auto', t('Automatisch', 'Automatic')], onoff = [[true, t('An', 'On')], [false, t('Aus', 'Off')]];
   app.innerHTML = big(t('Mehr', 'More')) + `<div class="set"><h3>${t('Sprache', 'Language')}</h3>${seg('lang', 'auto', [auto, ['de', 'Deutsch'], ['en', 'English']])}</div><div class="set"><h3>${t('Design', 'Appearance')}</h3>${seg('theme', 'auto', [auto, ['light', t('Hell', 'Light')], ['dark', t('Dunkel', 'Dark')]])}</div><div class="set"><h3>${t('Brett', 'Board')}</h3>${seg('board', 'wood', [['wood', t('Holz', 'Wood')], ['green', t('Grün', 'Green')], ['blue', t('Blau', 'Blue')], ['grey', t('Grau', 'Grey')]])}</div><div class="set"><h3>${t('Töne', 'Sounds')}</h3>${seg('sound', true, onoff)}</div><div class="set"><h3>${t('Vibration', 'Vibration')}</h3>${seg('vib', true, onoff)}</div>
+  <div class="set"><h3>${t('Fortschritt', 'Progress')}</h3><p class="soft">${t('Speichere deinen Fortschritt als Datei. Damit kannst du ihn auf ein anderes Gerät mitnehmen. Beim Laden wird beides zusammengeführt.', 'Save your progress as a file to take it to another device. Loading combines both.')}</p><div class="pair">${btn('load', t('Laden', 'Load'), 'alt')}${btn('save', t('Speichern', 'Save'))}</div><input type="file" id="file" accept=".json,application/json" hidden></div>
   ${window.Android ? '' : `<div class="set"><h3>Android</h3><a class="btn" id="apk" href="${APK}" download>${icon('down')}${t('Android-App laden', 'Get the Android app')}</a></div>`}
   <div class="set prose" style="padding-bottom:28px"><h3>${t('Über Pawn Up', 'About Pawn Up')}</h3><p>${t('Kostenlos, ohne Konto und ohne Werbung. Dein Fortschritt bleibt auf diesem Gerät.', 'Free, no account and no ads. Your progress stays on this device.')}</p><p>${t('Die Elo-Zahlen der Bots sind geschätzt. Sie beruhen auf Partien der Bots untereinander und gegen Stockfish mit begrenzter Stärke.', 'The bots\' Elo numbers are estimates, based on games between the bots and against Stockfish at limited strength.')}</p><p>${t('Aufgaben kommen mit Internet von', 'With internet, puzzles come from')} <a href="https://database.lichess.org/">Lichess</a> (CC0). ${t('Die Bots nutzen', 'The bots use')} <a href="https://github.com/nmrugg/stockfish.js">Stockfish</a> (GPLv3). ${t('Figuren auf dem Brett: Colin M. L. Burnett (GPL).', 'Board pieces: Colin M. L. Burnett (GPL).')}</p><p>${t('Freie Software unter der GPLv3.', 'Free software under the GPLv3.')} <a href="https://github.com/pawn-up/pawn-up.github.io">${t('Quellcode', 'Source code')}</a></p><p class="soft">${t('Nicht mit chess.com oder Lichess verbunden.', 'Not affiliated with chess.com or Lichess.')}</p></div>`;
+  const load = text => { try { merge(unpack(text)); } catch { toast(t('Das ist keine Sicherung von Pawn Up', 'This is not a Pawn Up backup')); return; } toast(t('Fortschritt geladen', 'Progress loaded')); };
+  // In der App übernimmt Android das Speichern und Öffnen, im Browser ein Download und das Dateifeld.
+  window.pawnup = { saved: ok => toast(ok ? t('Fortschritt gespeichert', 'Progress saved') : t('Nicht gespeichert', 'Not saved')), loaded: load };
+  $('#save').onclick = async () => { const f = pack(); if (window.Android?.save) return Android.save(f.name, f.text); const file = new File([f.text], f.name, { type: 'application/json' });
+    if (IOS && navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; } } // iPhone: „In Dateien sichern“ oder AirDrop
+    const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4); };
+  $('#load').onclick = () => window.Android?.open ? Android.open() : $('#file').click();
+  $('#file').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (f) load(f.size < 1e6 ? await f.text() : ''); };
   $$('[data-k]').forEach(b => { b.onclick = () => { const v = b.dataset.v, y = app.scrollTop; store.set(b.dataset.k, v === 'true' ? true : v === 'false' ? false : v); theme(); route(); app.scrollTop = y; }; });
 }
 const light = matchMedia('(prefers-color-scheme: light)');
@@ -354,4 +427,5 @@ function theme() {
   const old = { kruemel: 'cork', hoppel: 'chalk', zack: 'pine', klotz: 'walnut', magnolia: 'copper', basalt: 'jade', onyx: 'onyx', stockfish: 'titan' }, b = store.get('beaten', {}); if (Object.keys(b).some(k => k !== 'onyx' && old[k])) store.set('beaten', Object.fromEntries(Object.keys(b).map(k => [old[k] || k, 1])));
 }
 light.addEventListener('change', theme); addEventListener('hashchange', route); theme(); route();
+if (IOS) navigator.storage?.persist?.().catch(() => {}); // Safari räumt Daten sonst eher weg
 if ('serviceWorker' in navigator && !window.Android) navigator.serviceWorker.register('sw.js').catch(() => {});
