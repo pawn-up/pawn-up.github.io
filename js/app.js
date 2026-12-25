@@ -13,7 +13,7 @@ import { VAL, chance, evaluate, judge, report, praise, punish } from './review.j
 const app = $('#app'), nav = $('#nav');
 let screen = 0; // zählt Bildschirmwechsel, damit verspätete Aktionen alter Bildschirme nichts tun
 let cleanup = null;
-const APK = 'https://github.com/pawn-up/pawn-up.github.io/releases/latest/download/pawn-up.apk';
+const APK = ''; // Adresse der APK, sobald sie öffentlich liegt; leer blendet den Knopf aus
 const go = h => { location.hash = h; };
 const pic = (n, cls = 'th') => `<img class="${cls}" src="img/${n}.webp" alt="">`;
 const toast = s => { const e = $('#toast'); e.textContent = s; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), 2600); };
@@ -403,7 +403,7 @@ async function queens(arg) {
 function settings() {
   const seg = (k, d, o) => `<div class="seg">${o.map(x => `<button data-k="${k}" data-v="${x[0]}" aria-pressed="${String(store.get(k, d)) === String(x[0])}">${x[1]}</button>`).join('')}</div>`, auto = ['auto', t('Automatisch', 'Automatic')], onoff = [[true, t('An', 'On')], [false, t('Aus', 'Off')]];
   app.innerHTML = big(t('Mehr', 'More')) + `<div class="set"><h3>${t('Sprache', 'Language')}</h3>${seg('lang', 'auto', [auto, ['de', 'Deutsch'], ['en', 'English']])}</div><div class="set"><h3>${t('Design', 'Appearance')}</h3>${seg('theme', 'auto', [auto, ['light', t('Hell', 'Light')], ['dark', t('Dunkel', 'Dark')]])}</div><div class="set"><h3>${t('Brett', 'Board')}</h3>${seg('board', 'wood', [['wood', t('Holz', 'Wood')], ['green', t('Grün', 'Green')], ['blue', t('Blau', 'Blue')], ['grey', t('Grau', 'Grey')]])}</div><div class="set"><h3>${t('Töne', 'Sounds')}</h3>${seg('sound', true, onoff)}</div><div class="set"><h3>${t('Vibration', 'Vibration')}</h3>${seg('vib', true, onoff)}</div>
-  ${window.Android ? '' : `<div class="set"><h3>Android</h3><a class="btn" id="apk" href="${APK}">${icon('down')}${t('Android-App laden', 'Get the Android app')}</a></div>`}
+  ${window.Android || !APK ? '' : `<div class="set"><h3>Android</h3><a class="btn" id="apk" href="${APK}">${icon('down')}${t('Android-App laden', 'Get the Android app')}</a></div>`}
   <div class="set prose" style="padding-bottom:28px"><h3>${t('Über Pawn Up', 'About Pawn Up')}</h3><p>${t('Kostenlos, ohne Konto und ohne Werbung. Dein Fortschritt bleibt auf diesem Gerät.', 'Free, no account and no ads. Your progress stays on this device.')}</p><p>${t('Die Elo-Zahlen der Bots sind geschätzt. Sie beruhen auf Partien der Bots untereinander und gegen Stockfish mit begrenzter Stärke.', 'The bots\' Elo numbers are estimates, based on games between the bots and against Stockfish at limited strength.')}</p><p>${t('Aufgaben kommen mit Internet von', 'With internet, puzzles come from')} <a href="https://database.lichess.org/">Lichess</a> (CC0). ${t('Die Bots nutzen', 'The bots use')} <a href="https://github.com/nmrugg/stockfish.js">Stockfish</a> (GPLv3). ${t('Figuren auf dem Brett: Colin M. L. Burnett (GPL).', 'Board pieces: Colin M. L. Burnett (GPL).')}</p><p>${t('Freie Software unter der GPLv3.', 'Free software under the GPLv3.')} <a href="https://github.com/pawn-up/pawn-up.github.io">${t('Quellcode', 'Source code')}</a></p><p class="soft">${t('Nicht mit chess.com oder Lichess verbunden.', 'Not affiliated with chess.com or Lichess.')}</p></div>`;
   $$('[data-k]').forEach(b => { b.onclick = () => { const v = b.dataset.v, y = app.scrollTop; store.set(b.dataset.k, v === 'true' ? true : v === 'false' ? false : v); theme(); route(); app.scrollTop = y; }; });
 }
