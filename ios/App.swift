@@ -79,8 +79,10 @@ final class MainController: UIViewController, WKNavigationDelegate, WKScriptMess
     }
 
     func webView(_ web: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        guard let url = action.request.url, url.scheme == "https" else { return decisionHandler(.allow) }
-        UIApplication.shared.open(url)
+        guard let url = action.request.url, ["https", "feather"].contains(url.scheme) else { return decisionHandler(.allow) }
+        UIApplication.shared.open(url) { ok in
+            if !ok && url.scheme == "feather" { web.evaluateJavaScript("window.pawnupUpdate && pawnupUpdate('feather', 0)") }
+        }
         decisionHandler(.cancel)
     }
 

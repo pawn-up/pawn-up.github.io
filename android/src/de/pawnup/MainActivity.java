@@ -31,6 +31,7 @@ public class MainActivity extends Activity {
     static final int SAVE = 1, OPEN = 2, MAX = 1000000;
     private WebView web;
     private String backup;
+    private Updater updater;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -43,6 +44,13 @@ public class MainActivity extends Activity {
         s.setAllowContentAccess(false);
         s.setTextZoom(100);
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        updater = new Updater(this, new Updater.Listener() {
+            @Override public void state(final String state, final int percent) {
+                runOnUiThread(new Runnable() {
+                    @Override public void run() { web.evaluateJavascript("window.pawnupUpdate && pawnupUpdate('" + state + "'," + percent + ")", null); }
+                });
+            }
+        });
         web.addJavascriptInterface(new Bridge(), "Android");
         web.setWebViewClient(new Client());
         setContentView(web);
@@ -61,7 +69,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onPause() { super.onPause(); web.onPause(); }
     @Override protected void onResume() { super.onResume(); web.onResume(); }
-    @Override protected void onDestroy() { web.destroy(); super.onDestroy(); }
+    @Override protected void onDestroy() { unregisterReceiver(updater); web.destroy(); super.onDestroy(); }
 
     @Override protected void onActivityResult(int code, int result, Intent data) {
         Uri u = result == RESULT_OK && data != null ? data.getData() : null;
@@ -138,6 +146,9 @@ public class MainActivity extends Activity {
     }
 
     final class Bridge {
+        /** Lädt und installiert die neue Version von der Website. */
+        @JavascriptInterface public void update(String version, String sha) { updater.start(version, sha); }
+
         /** Sichert den Fortschritt in eine Datei, deren Ort man selbst aussucht. */
         @JavascriptInterface public void save(final String name, final String text) {
             runOnUiThread(new Runnable() {

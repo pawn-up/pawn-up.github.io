@@ -15,6 +15,8 @@ Kostenlose Schach-App auf Deutsch und Englisch: tägliches Rätsel, Taktikaufgab
 | `ios/` | iPhone-Hülle, `ios/build.sh` baut die IPA (auf einem Mac oder über GitHub Actions), `ios/check.sh` prüft sie im Simulator |
 | `tools/` | Erzeugen und Prüfen der Aufgaben, Browsertest `tools/test.mjs` |
 
+Neue Version: `VERSION` in `js/update.js`, `android/AndroidManifest.xml` und `ios/Info.plist` erhöhen, APK und IPA bauen, dann `node tools/release.mjs`. Quelle für Feather: https://pawn-up.github.io/feather.json
+
 Lokal starten: `python3 -m http.server` und http://localhost:8000 öffnen.
 
 ## Herkunft und Lizenzen

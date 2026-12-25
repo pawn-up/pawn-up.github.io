@@ -96,6 +96,16 @@ const tests = {
     await to(p, 'queens-64'); await p.click('#hint'); await p.waitForTimeout(300); await shot(p, 'queens-tip'); ok('Tipp begründet', (await p.textContent('#say')).length > 60 && await count('.hl') > 0); for (let k = 0; k < 200 && !(await get(p, 'queens'))?.[64]; k++) await p.click('#hint'); ok('Tipps führen bis zur Lösung', !!(await get(p, 'queens'))?.[64]);
     await to(p, 'queens-10'); await p.click('#rules'); await p.waitForTimeout(400); await shot(p, 'queens-rules'); ok('Regeln abrufbar', await p.locator('.rules li').count() === 3); await p.click('#shut'); const f = [...Q[10][4]].map(Number)[0] === 0 ? 1 : 0; await tapAt(6, f); await p.click('#hint'); ok('Falsche Dame wird erkannt', /steht falsch/.test(await p.textContent('#say'))); ok('keine Fehler (Damen)', !p.errs.length || console.log(p.errs));
   },
+  async update() {
+    for (const [name, key] of [['Android', 'Android'], ['iPad', 'iOSApp']]) {
+      const p = await open(); await p.addInitScript(k => { window.U = []; window[k] = { bars() {}, save() {}, open() {}, update: (...a) => window.U.push(a) }; }, key); let v = '9.0';
+      await p.route('https://pawn-up.github.io/version.json*', r => v ? r.fulfill({ json: { android: { version: v, sha256: 'ab', de: 'Neues.', en: 'News.' }, ios: { version: v, de: 'Neues.', en: 'News.' } }, headers: { 'access-control-allow-origin': '*' } }) : r.abort());
+      await p.reload(); await p.waitForSelector('#upgo'); await shot(p, 'update-' + name); await p.click('#upgo'); await p.waitForSelector('#up'); await p.waitForTimeout(700); ok(name + ': Update wird angeboten', /9\.0/.test(await p.textContent('#uptext')));
+      if (key === 'Android') { await p.click('#up'); ok('Android lädt mit Prüfsumme', JSON.stringify(await p.evaluate(() => window.U)) === '[["9.0","ab"]]'); await p.evaluate(() => pawnupUpdate('load', 40)); ok('zeigt Fortschritt', /40/.test(await p.textContent('#uptext'))); await p.evaluate(() => pawnupUpdate('hash', 0)); ok('meldet beschädigte Datei', /beschädigt/.test(await p.textContent('#uptext')) && await p.isEnabled('#up')); }
+      else ok('iPad öffnet Feather', await p.textContent('#up') === 'In Feather öffnen');
+      await p.reload(); await p.waitForTimeout(3200); ok(name + ': fragt nicht zweimal', !await p.locator('#upgo').count()); v = '1.0'; await to(p, 'settings'); await p.click('#up'); await p.waitForTimeout(400); ok(name + ': aktuell', /aktuell/.test(await p.textContent('#uptext'))); v = ''; await p.click('#up'); await p.waitForTimeout(400); ok(name + ': ohne Internet', /Verbindung/.test(await p.textContent('#uptext'))); ok('keine Fehler', !p.errs.length || console.log(p.errs));
+    }
+  },
   async offline() {
     const p = await open({ serviceWorkers: 'allow' }); await to(p, 'settings'); await p.waitForFunction(() => /Bereit/.test(document.querySelector('#off')?.textContent), null, { timeout: 15000 }); ok('meldet, dass es offline geht', true);
     await p.context().setOffline(true); await p.reload(); await p.waitForTimeout(1200); await to(p, 'settings'); ok('startet ohne Internet', /Bereit/.test(await p.textContent('#off')));
