@@ -3,13 +3,14 @@ import { store, lang, t, esc, $, $$, wait, dayKey, shift, parse, uci } from './u
 import { icon, glyph } from './art.js';
 import { Board } from './board.js';
 import { search, stop } from './engine.js';
-import { BOTS, botOf, choose } from './bots.js';
+import { BOTS, botOf, choose, coachLevel } from './bots.js';
 import { play as sound, moveSound } from './sound.js';
 import { stage, count } from './motion.js';
 import * as P from './puzzles.js';
 import * as Q from './queens.js';
 import { pack, unpack, merge } from './backup.js';
-import { VAL, chance, evaluate, judge, report, praise, punish } from './review.js';
+import { VAL, chance, evaluate, judge, look, one, report, praise, punish } from './review.js';
+import { advice, flipped, nudge, quiet } from './coach.js';
 
 const app = $('#app'), nav = $('#nav');
 let screen = 0; // zählt Bildschirmwechsel, damit verspätete Aktionen alter Bildschirme nichts tun
@@ -17,7 +18,7 @@ let cleanup = null;
 const APK = 'pawn-up.apk'; // liegt neben der Website, bei jeder neuen Version austauschen
 const IOS = /iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const go = h => { location.hash = h; };
-const pic = (n, cls = 'th') => `<img class="${cls}" src="img/${n}.webp" alt="">`;
+const pic = (n, cls = 'th') => `<img class="${cls}" src="img/${n === 'coach' ? 'gold' : n}.webp" alt="">`;
 const toast = s => { const e = $('#toast'); e.textContent = s; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), 2600); };
 const top = (title, back, right = '') => `<header class="top"><a class="icb" href="#${back}" aria-label="${t('Zurück', 'Back')}">${icon('back')}</a><h1>${esc(title)}</h1><span class="end">${right}</span></header>`;
 const big = (title, right = '') => `<header class="big"><h1>${title}</h1>${right}</header>`;
@@ -191,10 +192,15 @@ async function lessons() {
   });
 }
 const PARTS = [[0, 'Die Figuren', 'The pieces'], [5, 'Schach und Matt', 'Check and mate'], [10, 'Sicher spielen', 'Playing safely'], [12, 'Taktik', 'Tactics'], [16, 'Eröffnung', 'Opening']];
+/** Sprechblase des Coachs mit Knöpfen darunter. */
+const says = (text, acts) => `<div class="says">${pic('coach')}<div><p>${text}</p><div class="act">${acts}</div></div></div>`;
+const tipLabel = (a, L) => a.lesson !== undefined ? t('Lektion: ', 'Lesson: ') + esc(t(L[a.lesson].de, L[a.lesson].en)) : t('Üben: ', 'Practise: ') + t(...P.ANGLES.find(x => x[0] === a.angle).slice(1));
+const follow = a => { store.set('advice', null); if (a.lesson !== undefined) return go('lesson-' + a.lesson); store.set('angle', a.angle); go('train'); };
+const playCoach = () => { const g = savedGame(), c = store.get('color', 'w'); if (g?.bot !== 'coach') store.set('game', { bot: 'coach', me: c === '?' ? 'wb'[Math.random() * 2 | 0] : c, moves: [] }); go('game'); };
 async function learn() {
-  const my = screen, L = await lessons(); if (my !== screen) return; const dn = store.get('lessons', []), cur = L.findIndex((_, i) => !dn.includes(i));
-  app.innerHTML = big(t('Lernen', 'Learn'), `<span class="soft">${dn.length} ${t('von', 'of')} ${L.length}</span>`) + `<div class="pad"><div class="bar"><i style="width:${dn.length / L.length * 100}%"></i></div></div>` + PARTS.map(([from, de, en], k) => `<h3 class="sec">${t(de, en)}</h3><div class="list">${L.slice(from, PARTS[k + 1]?.[0]).map((l, j) => { const i = from + j; return row('lesson-' + i, `<span class="th g" ${i === cur ? 'style="background:var(--ink);color:var(--bg)"' : ''}>${glyph(l.type)}</span>`, esc(t(l.de, l.en)), l.steps.length === 1 ? t('1 Übung', '1 exercise') : l.steps.length + t(' Übungen', ' exercises'), dn.includes(i) ? `<i class="tick" role="img" aria-label="${t('geschafft', 'done')}">${icon('check')}</i>` : ''); }).join('')}</div>`).join('') + (cur < 0 ? '' : `<div class="foot">${btn('next', dn.length ? t('Nächste Lektion', 'Next lesson') : t('Erste Lektion starten', 'Start the first lesson'))}</div>`);
-  links(); if (cur >= 0) $('#next').onclick = () => go('lesson-' + cur); if (cur > 2) $(`[data-go=lesson-${cur}]`).scrollIntoView({ block: 'center' });
+  const my = screen, L = await lessons(); if (my !== screen) return; const dn = store.get('lessons', []), cur = L.findIndex((_, i) => !dn.includes(i)), tip = store.get('advice', null);
+  app.innerHTML = big(t('Lernen', 'Learn'), `<span class="soft">${dn.length} ${t('von', 'of')} ${L.length}</span>`) + `<div class="pad"><div class="bar"><i style="width:${dn.length / L.length * 100}%"></i></div></div>${says(tip ? tip.text : t('Hol dir hier die Grundlagen. Spielen und lernen zugleich geht mit mir.', 'Get the basics here. Or learn while you play with me.'), `${tip ? `<button id="tip">${tipLabel(tip, L)}</button>` : ''}<button id="cgame">${t('Partie mit Coach', 'Play with coach')}</button>`)}` + PARTS.map(([from, de, en], k) => `<h3 class="sec">${t(de, en)}</h3><div class="list">${L.slice(from, PARTS[k + 1]?.[0]).map((l, j) => { const i = from + j; return row('lesson-' + i, `<span class="th g" ${i === cur ? 'style="background:var(--ink);color:var(--bg)"' : ''}>${glyph(l.type)}</span>`, esc(t(l.de, l.en)), l.steps.length === 1 ? t('1 Übung', '1 exercise') : l.steps.length + t(' Übungen', ' exercises'), dn.includes(i) ? `<i class="tick" role="img" aria-label="${t('geschafft', 'done')}">${icon('check')}</i>` : ''); }).join('')}</div>`).join('') + (cur < 0 ? '' : `<div class="foot">${btn('next', dn.length ? t('Nächste Lektion', 'Next lesson') : t('Erste Lektion starten', 'Start the first lesson'))}</div>`);
+  links(); $('#cgame').onclick = playCoach; if (tip) $('#tip').onclick = () => follow(tip); if (cur >= 0) $('#next').onclick = () => go('lesson-' + cur); if (cur > 2) $(`[data-go=lesson-${cur}]`).scrollIntoView({ block: 'center' });
 }
 async function lesson(arg) {
   const my = screen, L = await lessons(); if (my !== screen) return; const n = +arg, l = L[n]; if (!l) return go('learn'); let k = 0, s;
@@ -226,20 +232,20 @@ const eloText = b => b.elo >= 3000 ? '3000+' : '≈ ' + b.elo;
 const savedGame = () => { const g = store.get('game', null); return g && botOf(g.bot) ? g : null; };
 function bots() {
   let i = Math.max(0, BOTS.findIndex(b => b.id === store.get('bot2', 'cork'))), c = store.get('color', 'w'); const beaten = store.get('beaten', {}), g = savedGame();
-  app.innerHTML = big(t('Spielen', 'Play')) + `<div class="pick" id="who"></div><div class="bots">${BOTS.map((b, k) => `<button class="bot" data-b="${k}">${pic(b.id, '')}${b.name}<small>${b.elo >= 3000 ? '3000+' : b.elo}</small></button>`).join('')}</div>
+  app.innerHTML = big(t('Spielen', 'Play')) + `<button class="row co" id="coach">${pic('coach')}<span><b>${t('Mit Coach spielen', 'Play with the coach')}</b><span class="soft">${t('Er hilft dir während der Partie', 'Helps you during the game')}</span></span>${icon('chev')}</button><div class="pick" id="who"></div><div class="bots">${BOTS.map((b, k) => `<button class="bot" data-b="${k}">${pic(b.id, '')}${b.name}<small>${b.elo >= 3000 ? '3000+' : b.elo}</small></button>`).join('')}</div>
   <div class="foot" style="display:grid;gap:10px"><div class="seg" role="group" aria-label="${t('Deine Farbe', 'Your colour')}">${[['w', 'Weiß', 'White'], ['?', 'Zufall', 'Random'], ['b', 'Schwarz', 'Black']].map(x => `<button data-c="${x[0]}">${t(x[1], x[2])}</button>`).join('')}</div><div class="pair">${g ? btn('cont', t('Fortsetzen', 'Resume'), 'alt') : ''}${btn('play', t('Spielen', 'Play'))}</div></div>`;
   let first = true; const show = turn => { const b = BOTS[i]; if (first || turn) $('#who').innerHTML = `${pic(b.id, '')}<div><h2>${b.name}</h2><span class="num">${eloText(b)} Elo</span><p class="soft">${esc(t(b.de, b.en))}</p>${beaten[b.id] ? `<b class="good">${t('Besiegt', 'Beaten')}</b>` : ''}</div>`; $$('[data-b]').forEach(x => x.setAttribute('aria-pressed', +x.dataset.b === i)); $$('[data-c]').forEach(x => x.setAttribute('aria-pressed', x.dataset.c === c)); $('#play').textContent = g ? t('Neue Partie', 'New game') : t('Spielen', 'Play'); if (first || turn) { stage.show($('#who img'), b.id); first = false; } };
   $$('[data-b]').forEach(x => { x.onclick = () => { i = +x.dataset.b; store.set('bot2', BOTS[i].id); show(true); }; }); $$('[data-c]').forEach(x => { x.onclick = () => { store.set('color', c = x.dataset.c); show(); }; });
-  if (g) $('#cont').onclick = () => go('game');
+  $('#coach').onclick = playCoach; if (g) $('#cont').onclick = () => go('game');
   $('#play').onclick = () => { store.set('game', { bot: BOTS[i].id, me: c === '?' ? 'wb'[Math.random() * 2 | 0] : c, moves: [] }); go('game'); }; show();
 }
 const GRADE = [[25, 'Starker Zug', 'Strong move', '#3DBE6B'], [80, 'Guter Zug', 'Good move', '#8FBF4F'], [180, 'Ungenau', 'Inaccurate', '#F2C037'], [350, 'Fehler', 'Mistake', '#F08A3C'], [1e9, 'Patzer', 'Blunder', '#E5484D']];
 function game() {
   const my = screen, g = savedGame(); if (!g) return go('bots');
-  const bot = botOf(g.bot), start = new Chess().fen(); let over = false, busy = false, view = null, known = null, turnNo = 0; g.grades ||= [];
-  app.innerHTML = `<div class="pl"><a class="icb" style="margin-left:-10px;margin-right:-8px" href="#bots" aria-label="${t('Zurück', 'Back')}">${icon('back')}</a>${pic(bot.id)}<span><b>${bot.name}</b><span class="elo">${eloText(bot)}</span><span class="cap" id="capB"></span></span></div><div id="board"></div>
+  const bot = botOf(g.bot), coached = bot.id === 'coach', auto = () => store.get('coachTalk', true), start = new Chess().fen(); let note = null, step = 0, over = false, busy = false, view = null, known = null, turnNo = 0; g.grades ||= [];
+  app.innerHTML = `<div class="pl"><a class="icb" style="margin-left:-10px;margin-right:-8px" href="#bots" aria-label="${t('Zurück', 'Back')}">${icon('back')}</a>${pic(bot.id)}${coached ? '<div class="bub" id="bub" aria-live="polite"></div>' : `<span><b>${bot.name}</b><span class="elo">${eloText(bot)}</span><span class="cap" id="capB"></span></span>`}</div><div id="board"></div>
   <div class="pl"><span><b>${t('Du', 'You')}</b><span class="cap" id="capM"></span></span><span class="turn" id="turn" aria-live="polite" style="flex:none"></span></div><div class="moves" id="mv"></div><div class="talk" id="talk" aria-live="polite"></div>
-  <div class="tools">${tool('opt', 'more', t('Optionen', 'Options'))}${tool('hint', 'hint', t('Tipp', 'Hint'))}${tool('undo', 'undo', t('Rückgängig', 'Undo'))}${tool('prev', 'left', t('Zurück', 'Back'))}${tool('fwd', 'chev', t('Vor', 'Forward'))}</div>`;
+  <div class="tools">${tool('opt', 'more', t('Optionen', 'Options'))}${tool('hint', 'hint', coached ? 'Coach' : t('Tipp', 'Hint'))}${tool('undo', 'undo', t('Rückgängig', 'Undo'))}${tool('prev', 'left', t('Zurück', 'Back'))}${tool('fwd', 'chev', t('Vor', 'Forward'))}</div>`;
   const b = new Board($('#board'), { onMove }), c = new Chess(); // c = echte Partie, das Brett kann auch ältere Stellungen zeigen
   for (const u of g.moves) c.move(parse(u));
   const mine = () => c.turn() === g.me, hist = () => c.history({ verbose: true });
@@ -250,7 +256,7 @@ function game() {
     const h = hist(), at = view ?? h.length, lost = { w: [], b: [] }; h.slice(0, at).forEach(m => m.captured && lost[m.color === 'w' ? 'b' : 'w'].push(m.captured));
     const val = { w: 0, b: 0 }; b.chess.board().flat().forEach(p => p && (val[p.color] += VAL[p.type] || 0));
     const cap = (el, who) => { const foe = who === 'w' ? 'b' : 'w', d = val[who] - val[foe]; $(el).innerHTML = lost[foe].sort((x, y) => VAL[x] - VAL[y]).map(x => `<span class="${foe}">${glyph(x)}</span>`).join('') + (d > 0 ? `<span class="n">+${d}</span>` : ''); };
-    cap('#capM', g.me); cap('#capB', g.me === 'w' ? 'b' : 'w');
+    cap('#capM', g.me); if (!coached) cap('#capB', g.me === 'w' ? 'b' : 'w');
     $('#mv').innerHTML = h.length ? h.map((m, i) => `${i % 2 ? '' : `<span>${(i >> 1) + 1}.</span>`}<button data-i="${i + 1}" ${at === i + 1 ? 'aria-current="true"' : ''}>${local(m.san)}</button>`).join('') : `<span>${t('Noch keine Züge', 'No moves yet')}</span>`;
     const cur = $('#mv [aria-current]'); if (cur) $('#mv').scrollLeft = cur.offsetLeft - $('#mv').offsetLeft - $('#mv').clientWidth / 2 + 30;
     $$('[data-i]').forEach(x => { x.onclick = () => jump(+x.dataset.i); });
@@ -261,7 +267,30 @@ function game() {
   function add(u) { const m = c.move(parse(u)); g.moves.push(u); store.set('game', g); view = null; b.play(u); moveSound(m); known = null; turnNo++; lock(); info(); check(); }
   function onMove(u) { const before = known; add(u); reply(before, u); }
   /** Merkt sich vor dem eigenen Zug, was Stockfish spielen würde: Grundlage für Tipp und Bewertung. */
-  async function study() { if (over || !mine()) return; const n = turnNo; try { const r = await search(start, g.moves, { depth: 10 }); if (my === screen && n === turnNo) known = { best: r.best, cp: r.lines[0]?.cp ?? 0 }; } catch { /* Bot meldet das Problem */ } }
+  async function study() { if (over || !mine()) return; const n = turnNo; try { const r = await search(start, g.moves, { depth: 10 }); if (my === screen && n === turnNo) { const l = r.lines[0]; known = { best: r.best, cp: l?.cp ?? 0, mate: l?.mate ?? null, pv: l?.pv.slice(0, 8) ?? [] }; if (coached) await advise(n); } } catch { /* Bot meldet das Problem */ } }
+  /* Coach */
+  const bub = text => { $('#bub').innerHTML = `<span class="${text.length > 90 ? 'long' : ''}">${text}</span>`; };
+  /** Schaut nach jeder Antwort, ob etwas droht oder zu holen ist. */
+  async function advise(n) {
+    const f = c.inCheck() ? null : flipped(c.fen()); let d = null; if (f) { const l = (await search(f, [], { depth: 8 })).lines[0]; d = l && { mate: l.mate, pv: l.pv.slice(0, 8) }; }
+    if (my !== screen || n !== turnNo || !known) return; note = nudge(c, known, d); step = 0; if (auto() && note && !(note.kind === 'open' && g.said === note.text)) { g.said = note.text; bub(note.text); }
+  }
+  /** Bei einem Fehler hält der Coach an und bietet an, den Zug zurückzunehmen. true heißt: zurückgenommen. */
+  async function warn(before, u) {
+    const pre = new Chess(); g.moves.slice(0, -1).forEach(x => pre.move(parse(x))); const a = before || await judge(pre, start, g.moves.slice(0, -1), search), z = await judge(c, start, g.moves, search); if (my !== screen || over) return false;
+    const r = look(pre.fen(), u, a, z); g.grades[g.moves.length - 1] = r.loss >= 20 ? 4 : r.loss >= 10 ? 3 : r.loss >= 5 ? 2 : r.loss >= 2 ? 1 : 0; store.set('game', g); if (!auto()) return false;
+    if (r.loss < 10 || !r.text) { if (r.won) bub(t(`Gut gesehen, du hast ${one(r.won)} gewonnen.`, `Well spotted, you won ${one(r.won)}.`)); else if (u === a.pv[0] && ['danger', 'check'].includes(note?.kind)) bub(t('Gut verteidigt.', 'Well defended.')); return false; }
+    b.badge(u.slice(2, 4), '#F2C037', '!'); if (r.hit) b.arrow(r.hit, '#E5484D'); bub(r.text); sound('bad'); $('#turn').textContent = '';
+    $('#talk').innerHTML = `<div class="pair">${btn('keep', t('So lassen', 'Keep it'), 'alt')}${btn('back', t('Zurücknehmen', 'Take back'))}</div>`;
+    const back = await new Promise(ok => { $('#keep').onclick = () => ok(false); $('#back').onclick = () => ok(true); }); if (my !== screen || over) return false; talk(''); b.clearFx(); if (!back) return false;
+    c.undo(); g.moves.pop(); g.grades.length = Math.min(g.grades.length, g.moves.length); store.set('game', g); busy = false; view = null; known = null; turnNo++; sync(); bub(t('Such in Ruhe einen besseren Zug.', 'Take your time and look for a better move.')); return true;
+  }
+  /** Erst Worte, dann die Figur, dann der Zug. */
+  async function askCoach() {
+    if (!known) await study(); if (!known || my !== screen || !mine()) return; const s = step++;
+    if (s === 0) { bub(note?.text || quiet()); if (note?.show) b.arrow(note.show, '#E5484D'); return; }
+    b.clearFx(); b.hint(known.best.slice(0, 2)); if (s === 1) bub(t('Schau dir diese Figur an.', 'Take a look at this piece.')); else { b.arrow(known.best, '#3DBE6B'); bub(t('Das würde ich spielen.', 'This is what I would play.')); }
+  }
   async function grade(before, u) {
     if (!before || !store.get('rate', true) || over) return; let cp; try { const r = await search(start, g.moves, { depth: 9 }); cp = -(r.lines[0]?.cp ?? 0); } catch { return; }
     if (my !== screen) return; const cl = v => Math.max(-1200, Math.min(1200, v)), loss = u === before.best ? 0 : Math.max(0, cl(before.cp) - cl(cp)), k = GRADE.findIndex(x => loss <= x[0]), q = GRADE[k]; g.grades[g.moves.length - 1] = k; store.set('game', g); if (view === null) b.badge(u.slice(2, 4), q[3], ['★', '✓', '?!', '?', '??'][k]);
@@ -272,7 +301,7 @@ function game() {
   async function reply(before, u) {
     if (over || my !== screen) return; if (mine()) { study(); return; }
     busy = true; lock(); info(); const n = turnNo, t0 = Date.now(); let r;
-    try { if (u) await grade(before, u); r = await search(start, g.moves, bot); } catch { if (my !== screen) return; busy = false; info(); talk(t('Stockfish startet auf diesem Gerät nicht. Aktualisiere bitte „Android System WebView“ oder den Browser.', 'Stockfish does not start on this device. Please update "Android System WebView" or your browser.'), '#E5484D'); return; }
+    try { if (u && coached) { if (await warn(before, u)) { study(); return; } if (my !== screen || over) return; } else if (u) await grade(before, u); r = await search(start, g.moves, bot); } catch { if (my !== screen) return; busy = false; info(); talk(t('Stockfish startet auf diesem Gerät nicht. Aktualisiere bitte „Android System WebView“ oder den Browser.', 'Stockfish does not start on this device. Please update "Android System WebView" or your browser.'), '#E5484D'); return; }
     await wait(Math.max(0, 600 - (Date.now() - t0))); busy = false; if (my !== screen || over || n !== turnNo) return;
     const was = view; add(choose(bot, r, c.moves({ verbose: true }).map(uci))); if (was !== null) sync(); if (!over) study();
   }
@@ -282,22 +311,22 @@ function game() {
     finish('d', c.isStalemate() ? t('Patt', 'Stalemate') : c.isThreefoldRepetition() ? t('Dreimal dieselbe Stellung', 'Same position three times') : c.isInsufficientMaterial() ? t('Zu wenig Figuren zum Mattsetzen', 'Not enough pieces to give mate') : t('50 Züge ohne Schlagen oder Bauernzug', '50 moves without a capture or pawn move'));
   }
   function finish(r, why) {
-    over = true; lock(); store.set('game', null); if (g.moves.length > 5) store.set('last', { bot: bot.id, me: g.me, moves: g.moves }); if (r === 'w') store.set('beaten', { ...store.get('beaten', {}), [bot.id]: 1 }); sound(r === 'w' ? 'end' : r === 'l' ? 'bad' : 'move'); info(); talk(why);
-    const G = g.grades.filter(x => x != null), nxt = BOTS[BOTS.indexOf(bot) + 1], again = (id, me) => { store.set('game', { bot: id, me, moves: [] }); route(); };
+    over = true; lock(); store.set('game', null); if (g.moves.length > 5) store.set('last', { bot: bot.id, me: g.me, moves: g.moves }); const rung = coached && r !== 'd' && g.moves.length > 5; if (rung) store.set('coach', Math.max(0, Math.min(BOTS.length - 1, coachLevel() + (r === 'w' ? 1 : -1)))); if (r === 'w' && !coached) store.set('beaten', { ...store.get('beaten', {}), [bot.id]: 1 }); sound(r === 'w' ? 'end' : r === 'l' ? 'bad' : 'move'); info(); talk(why);
+    const G = g.grades.filter(x => x != null), nxt = coached ? null : BOTS[BOTS.indexOf(bot) + 1], again = (id, me) => { store.set('game', { bot: id, me, moves: [] }); route(); };
     $('.tools').outerHTML = `<div class="dock"><div class="pair">${btn('other', t('Anderer Bot', 'Other bot'), 'alt')}${btn('re2', t('Revanche', 'Rematch'))}</div></div>`; $('#other').onclick = () => go('bots'); $('#re2').onclick = () => again(bot.id, g.me === 'w' ? 'b' : 'w');
-    setTimeout(() => { if (my !== screen) return; const d = sheet(`${pic(bot.id, '')}<h2>${r === 'w' ? t('Gewonnen', 'You won') : r === 'l' ? t('Verloren', 'You lost') : t('Remis', 'Draw')}</h2><p class="soft">${why}</p>${G.length ? `<div class="stats"><span><b>${G.filter(x => x < 2).length}</b>${t('gute Züge', 'good moves')}</span><span><b>${G.filter(x => x === 2).length}</b>${t('ungenau', 'inaccurate')}</span><span><b>${G.filter(x => x > 2).length}</b>${t('Fehler', 'mistakes')}</span></div>` : ''}${g.moves.length > 5 ? btn('ana', t('Partie analysieren', 'Review game')) : ''}<div class="pair">${btn('look', t('Partie ansehen', 'View game'), 'alt')}${btn('re', r === 'w' && nxt ? t(`Weiter zu ${nxt.name}`, `Next: ${nxt.name}`) : t('Revanche', 'Rematch'), g.moves.length > 5 ? 'alt' : '')}</div>`); stage.show(d.querySelector('img'), bot.id, { spin: r !== 'w', wide: r === 'w' }); if (r === 'w') stage.fall(); d.addEventListener('close', () => stage.hide()); d.querySelector('#look').onclick = () => d.close(); if (d.querySelector('#ana')) d.querySelector('#ana').onclick = () => { d.close(); go('review'); }; d.querySelector('#re').onclick = () => { d.close(); r === 'w' && nxt ? again(nxt.id, g.me) : again(bot.id, g.me === 'w' ? 'b' : 'w'); }; }, 700);
+    setTimeout(() => { if (my !== screen) return; const d = sheet(`${pic(bot.id, '')}<h2>${r === 'w' ? t('Gewonnen', 'You won') : r === 'l' ? t('Verloren', 'You lost') : t('Remis', 'Draw')}</h2><p class="soft">${why}${rung ? '. ' + (r === 'w' ? t('Beim nächsten Mal spiele ich etwas stärker.', 'Next time I will play a little stronger.') : t('Beim nächsten Mal spiele ich etwas leichter.', 'Next time I will go a little easier.')) : ''}</p>${G.length ? `<div class="stats"><span><b>${G.filter(x => x < 2).length}</b>${t('gute Züge', 'good moves')}</span><span><b>${G.filter(x => x === 2).length}</b>${t('ungenau', 'inaccurate')}</span><span><b>${G.filter(x => x > 2).length}</b>${t('Fehler', 'mistakes')}</span></div>` : ''}${g.moves.length > 5 ? btn('ana', t('Partie analysieren', 'Review game')) : ''}<div class="pair">${btn('look', t('Partie ansehen', 'View game'), 'alt')}${btn('re', r === 'w' && nxt ? t(`Weiter zu ${nxt.name}`, `Next: ${nxt.name}`) : t('Revanche', 'Rematch'), g.moves.length > 5 ? 'alt' : '')}</div>`); stage.show(d.querySelector('img'), bot.id, { spin: r !== 'w', wide: r === 'w' }); if (r === 'w') stage.fall(); d.addEventListener('close', () => stage.hide()); d.querySelector('#look').onclick = () => d.close(); if (d.querySelector('#ana')) d.querySelector('#ana').onclick = () => { d.close(); go('review'); }; d.querySelector('#re').onclick = () => { d.close(); r === 'w' && nxt ? again(nxt.id, g.me) : again(bot.id, g.me === 'w' ? 'b' : 'w'); }; }, 700);
   }
   $('#prev').onclick = () => jump((view ?? g.moves.length) - 1); $('#fwd').onclick = () => jump(view + 1);
   $('#undo').onclick = () => { if (busy || over) return; do { c.undo(); g.moves.pop(); } while (g.moves.length && !mine()); g.grades.length = Math.min(g.grades.length, g.moves.length); store.set('game', g); view = null; known = null; turnNo++; stop(); sync(); talk(''); reply(); };
-  $('#hint').onclick = async () => { if (over || !mine()) return; if (view !== null) jump(1e9); if (!known) { await study(); } if (known && my === screen && mine()) b.hint(known.best.slice(0, 2), known.best.slice(2, 4)); };
+  $('#hint').onclick = async () => { if (over || !mine()) return; if (view !== null) jump(1e9); if (coached) return askCoach(); if (!known) { await study(); } if (known && my === screen && mine()) b.hint(known.best.slice(0, 2), known.best.slice(2, 4)); };
   $('#opt').onclick = () => {
     const tog = (k, l) => `<button class="row" data-t="${k}" role="switch" aria-checked="${store.get(k, true)}"><span><b>${l}</b></span><em>${store.get(k, true) ? t('An', 'On') : t('Aus', 'Off')}</em></button>`;
-    const d = sheet(`<div><button class="row" id="flip"><span><b>${t('Brett drehen', 'Flip board')}</b></span>${icon('flip')}</button>${tog('rate', t('Meine Züge bewerten', 'Rate my moves'))}${tog('sound', t('Töne', 'Sounds'))}<button class="row bad" id="resign"><span><b>${t('Aufgeben', 'Resign')}</b></span>${icon('flag')}</button></div>${btn('shut', t('Fertig', 'Done'))}`), q = s => d.querySelector(s);
+    const d = sheet(`<div><button class="row" id="flip"><span><b>${t('Brett drehen', 'Flip board')}</b></span>${icon('flip')}</button>${coached ? tog('coachTalk', t('Coach spricht von selbst', 'Coach speaks up')) : tog('rate', t('Meine Züge bewerten', 'Rate my moves'))}${tog('sound', t('Töne', 'Sounds'))}<button class="row bad" id="resign"><span><b>${t('Aufgeben', 'Resign')}</b></span>${icon('flag')}</button></div>${btn('shut', t('Fertig', 'Done'))}`), q = s => d.querySelector(s);
     d.querySelectorAll('[data-t]').forEach(x => { x.onclick = () => { const v = !store.get(x.dataset.t, true); store.set(x.dataset.t, v); x.setAttribute('aria-checked', v); x.querySelector('em').textContent = v ? t('An', 'On') : t('Aus', 'Off'); }; });
     q('#flip').onclick = () => { b.flip = !b.flip; d.close(); sync(); }; q('#shut').onclick = () => d.close();
     let sure = false; q('#resign').hidden = over; q('#resign').onclick = () => { if (!sure) { sure = true; q('#resign b').textContent = t('Wirklich aufgeben? Noch einmal tippen', 'Really resign? Tap again'); return; } d.close(); finish('l', t('Du hast aufgegeben', 'You resigned')); };
   };
-  b.flip = g.me === 'b'; sync(); if (!g.moves.length) b.intro(); talk(g.moves.length ? '' : `${bot.name}: „${esc(t(bot.hi[0], bot.hi[1]))}“`); reply();
+  b.flip = g.me === 'b'; sync(); if (!g.moves.length) b.intro(); if (coached) bub(g.moves.length ? t('Weiter geht es.', 'On we go.') : auto() ? t('Ich passe auf und melde mich, wenn etwas wichtig ist.', 'I will keep watch and speak up when something matters.') : t('Tippe unten auf „Coach“, wenn du Hilfe möchtest.', 'Tap “Coach” below when you want help.')); talk(g.moves.length || coached ? '' : `${bot.name}: „${esc(t(bot.hi[0], bot.hi[1]))}“`); reply();
 }
 /** Deutsche Buchstaben für die Figuren: Nf3 wird Sf3. */
 const local = san => lang() === 'de' ? san.replace(/[NBRQK]/g, x => ({ N: 'S', B: 'L', R: 'T', Q: 'D', K: 'K' })[x]) : san;
@@ -315,7 +344,7 @@ async function review() {
     try { const E = await evaluate(g.moves, search, async i => { $('#pb').style.width = (i + 1) / (g.moves.length + 1) * 100 + '%'; if (i) b.play(g.moves[i - 1]); await wait(70); }, here); if (!E) return; g.eval = E; } catch { if (here()) ask(t('Stockfish startet auf diesem Gerät nicht.', 'Stockfish does not start on this device.'), 'bad'); return; }
     await wait(500); if (!here()) return;
   }
-  g.seen = true; store.set('last', g); R = report(g.moves, g.eval, g.me, bot.name); const wrong = R.keys.filter(x => x.bad).length; overview();
+  g.seen = true; store.set('last', g); R = report(g.moves, g.eval, g.me, bot.name); const tip = advice(R.keys, store.get('lessons', [])), L = await lessons(); if (!here()) return; store.set('advice', tip); const wrong = R.keys.filter(x => x.bad).length; overview();
 
   function overview() {
     const n = R.curve.length - 1, X = i => i / n * 100, pts = R.curve.map((v, i) => `${X(i)},${100 - v}`).join(' ');
@@ -323,8 +352,8 @@ async function review() {
     <div class="curve" role="img" aria-label="${t('Verlauf der Partie, oben stehst du besser', 'Course of the game, you are better at the top')}"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><polygon points="0,100 ${pts} 100,100"/><path d="M0 50H100"/></svg>${R.keys.map(x => `<i style="left:${X(x.i + 1)}%;top:${100 - R.curve[x.i + 1]}%;background:${mark(x)[1]}"></i>`).join('')}</div>
     <p class="pad soft" style="padding-top:10px">${t('Oben stehst du besser, unten', 'You are better at the top,')} ${bot.name}${t('.', ' at the bottom.')}</p>
     <div class="list">${R.keys.map((x, i) => `<button class="row" data-k="${i}" style="min-height:58px"><i class="mk" style="background:${mark(x)[1]}">${mark(x)[2]}</i><span><b>${x.no}. ${local(x.san)}</b></span><em class="soft">${mark(x)[0]}</em>${icon('chev')}</button>`).join('') || `<p style="padding-block:14px">${t('Kein grober Fehler in dieser Partie. Stark gespielt.', 'No big mistakes in this game. Well played.')}</p>`}</div>
-    <div class="foot">${R.keys.length ? btn('go', R.keys.length === 1 ? t('Schlüsselzug ansehen', 'See the key move') : t(`${R.keys.length} Schlüsselzüge ansehen`, `See ${R.keys.length} key moves`)) : btn('re', t('Revanche', 'Rematch'))}</div>`;
-    count($('#acc'), 0, R.me); $$('[data-k]').forEach(x => { x.onclick = () => begin(+x.dataset.k); }); if ($('#go')) $('#go').onclick = () => begin(0); else $('#re').onclick = rematch;
+    ${tip ? says(tip.text, `<button id="tip">${tipLabel(tip, L)}</button>`) : ''}<div class="foot">${R.keys.length ? btn('go', R.keys.length === 1 ? t('Schlüsselzug ansehen', 'See the key move') : t(`${R.keys.length} Schlüsselzüge ansehen`, `See ${R.keys.length} key moves`)) : btn('re', t('Revanche', 'Rematch'))}</div>`;
+    if (tip) $('#tip').onclick = () => follow(tip); count($('#acc'), 0, R.me); $$('[data-k]').forEach(x => { x.onclick = () => begin(+x.dataset.k); }); if ($('#go')) $('#go').onclick = () => begin(0); else $('#re').onclick = rematch;
   }
   function mark(x) { return x.bad ? x.big ? [t('Patzer', 'Blunder'), '#E5484D', '??'] : [t('Fehler', 'Mistake'), '#F08A3C', '?'] : [t('Stark', 'Strong'), '#3DBE6B', '★']; }
   function begin(i) { page(''); k = i; show(); }

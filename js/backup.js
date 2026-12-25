@@ -6,7 +6,7 @@ import { BOTS, botOf } from './bots.js';
 const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 const list = (v, ok) => Array.isArray(v) ? v.filter(ok) : [];
 const map = (v, key, val) => Object.fromEntries(Object.entries(v && typeof v === 'object' ? v : {}).filter(([k, x]) => key(k) && val(x)));
-const KEYS = ['rating', 'best', 'hist', 'seen', 'solvedN', 'sprint', 'days', 'lessons', 'queens', 'beaten', 'game'];
+const KEYS = ['rating', 'best', 'hist', 'seen', 'solvedN', 'sprint', 'days', 'lessons', 'queens', 'beaten', 'game', 'coach'];
 
 export function pack() {
   const data = {}; for (const k of KEYS) { const v = store.get(k, null); if (v !== null) data[k] = v; }
@@ -21,7 +21,7 @@ export function unpack(text) {
   return {
     rating: r(d.rating) ? d.rating : 600, best: r(d.best) ? d.best : 600, solvedN: int(d.solvedN, 0, 1e7) ? d.solvedN : 0, sprint: int(d.sprint, 0, 1e4) ? d.sprint : 0,
     hist: list(d.hist, r).slice(-30), seen: list(d.seen, x => typeof x === 'string' && /^\w{1,12}$/.test(x)).slice(-600), lessons: list(d.lessons, x => int(x, 0, 99)),
-    days: map(d.days, k => /^\d{4}-\d\d-\d\d$/.test(k), x => x === 1), queens: map(d.queens, k => /^\d{1,3}$/.test(k), x => int(x, 1, 1e9)), beaten: map(d.beaten, k => BOTS.some(b => b.id === k), x => x === 1), game: game(d.game),
+    days: map(d.days, k => /^\d{4}-\d\d-\d\d$/.test(k), x => x === 1), queens: map(d.queens, k => /^\d{1,3}$/.test(k), x => int(x, 1, 1e9)), beaten: map(d.beaten, k => BOTS.some(b => b.id === k), x => x === 1), game: game(d.game), coach: int(d.coach, 0, BOTS.length - 1) ? d.coach : null,
   };
 }
 /** Führt eine Sicherung mit dem Stand auf diesem Gerät zusammen. */
@@ -33,5 +33,6 @@ export function merge(d) {
   store.set('lessons', [...new Set([...old('lessons', []), ...d.lessons])]);
   store.set('days', { ...d.days, ...old('days', {}) }); store.set('beaten', { ...d.beaten, ...old('beaten', {}) });
   const q = { ...old('queens', {}) }; for (const k in d.queens) q[k] = Math.min(q[k] || 1e9, d.queens[k]); store.set('queens', q);
+  if (d.coach !== null && old('coach', null) === null) store.set('coach', d.coach);
   if (d.game && !old('game', null)) store.set('game', d.game);
 }

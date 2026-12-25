@@ -4,8 +4,8 @@ import { t, uci, parse } from './util.js';
 
 export const VAL = { p: 1, n: 3, b: 3, r: 5, q: 9 };
 const NAME = { p: ['Bauer', 'pawn'], n: ['Springer', 'knight'], b: ['Läufer', 'bishop'], r: ['Turm', 'rook'], q: ['Dame', 'queen'] };
-const mine = p => t((p === 'q' ? 'Deine ' : 'Dein ') + NAME[p][0], 'Your ' + NAME[p][1]);
-const one = p => t((p === 'q' ? 'eine ' : 'einen ') + (p === 'p' ? 'Bauern' : NAME[p][0]), 'a ' + NAME[p][1]);
+export const mine = p => t((p === 'q' ? 'Deine ' : 'Dein ') + NAME[p][0], 'Your ' + NAME[p][1]);
+export const one = p => t((p === 'q' ? 'eine ' : 'einen ') + (p === 'p' ? 'Bauern' : NAME[p][0]), 'a ' + NAME[p][1]);
 /** Gewinnchance in Prozent aus der Bewertung in Hundertstelbauern. */
 export const chance = cp => 100 / (1 + Math.exp(-.00368 * Math.max(-1200, Math.min(1200, cp))));
 
@@ -37,6 +37,12 @@ const inMoves = n => n === 1 ? t('einem Zug', 'one move') : t(`${n} Zügen`, `${
 /** Kurze Matts zählen auch dann, wenn die Partie schon fast entschieden war. */
 const slipMate = (a, z) => z.mate > 0 && z.mate < 3 && !(a.mate < 0) ? 25 : a.mate > 0 && a.mate < 3 && z.cp > -29900 ? 12 : 0;
 
+/** Beurteilt einen einzelnen Zug während der Partie, für den Coach. */
+export function look(before, u, a, z) {
+  const c = new Chess(before), m = c.move(parse(u)), loss = u === a.pv[0] ? 0 : Math.max(0, chance(a.cp) - chance(-z.cp), slipMate(a, z));
+  return { loss, won: m.captured && loss < 4 && gain(before, a.pv).net >= 2 ? m.captured : null, ...(loss >= 10 && a.pv[0] ? why(before, c.fen(), m, a, z, '') : {}) };
+}
+
 /** Wertet die Partie aus Sicht von me aus: Genauigkeit, Verlauf und Schlüsselzüge. */
 export function report(moves, E, me, foe) {
   const c = new Chess(), acc = { w: [], b: [] }, keys = []; let slip = 0;
@@ -54,19 +60,21 @@ export function report(moves, E, me, foe) {
   const avg = x => x.length ? Math.round(x.reduce((s, v) => s + v, 0) / x.length) : 0, by = (f, n) => keys.filter(f).sort((x, y) => y.loss - x.loss).slice(0, n), bad = by(k => k.bad, 6), good = by(k => !k.bad, 9).sort((x, y) => x.i - y.i).slice(-2);
   return { me: avg(acc[me]), foe: avg(acc[me === 'w' ? 'b' : 'w']), keys: [...bad, ...good].sort((x, y) => x.i - y.i), curve: E.map((e, i) => chance((i % 2 ? 'b' : 'w') === me ? e.cp : -e.cp)) };
 }
+const better = foe => foe ? t(`Danach steht ${foe} klar besser.`, `After this ${foe} is clearly better.`) : t('Danach stehe ich klar besser.', 'After this I am clearly better.');
 /** Warum war der Zug ein Fehler? Erst die Strafe, dann die verpasste Chance. hit ist die Antwort des Gegners. */
 function why(before, after, m, a, z, foe) {
-  const out = []; let hit = null; const pain = gain(after, z.pv), miss = gain(before, a.pv);
-  if (z.mate > 0) { hit = z.pv[0]; out.push(t(`${foe} kann jetzt in ${inMoves(z.mate)} matt setzen.`, `${foe} can now mate in ${inMoves(z.mate)}.`)); }
+  const out = []; let hit = null, tag = ''; // ohne Namen spricht der Coach selbst: „Ich kann …“
+  const pain = gain(after, z.pv), miss = gain(before, a.pv);
+  if (z.mate > 0) { hit = z.pv[0]; tag = 'mated'; out.push(t(`${foe || 'Ich'} kann jetzt in ${inMoves(z.mate)} matt setzen.`, `${foe || 'I'} can now mate in ${inMoves(z.mate)}.`)); }
   else if (pain.net >= 1 && pain.prey) {
-    hit = z.pv[0]; const p = pain.prey;
+    tag = 'hang'; hit = z.pv[0]; const p = pain.prey;
     out.push(p === pain.first ? t(`${mine(p.captured)} auf ${p.to} kann geschlagen werden.`, `${mine(p.captured)} on ${p.to} can be taken.`) : t(`${mine(p.captured)} geht in wenigen Zügen verloren.`, `${mine(p.captured)} will be lost in a few moves.`));
-    if (p.captured === 'p' && chance(-z.cp) < 35) out.push(t(`Danach steht ${foe} klar besser.`, `After this ${foe} is clearly better.`));
+    if (p.captured === 'p' && chance(-z.cp) < 35) out.push(better(foe));
   }
-  if (a.mate > 0) out.push(t(`Du hattest ein Matt in ${inMoves(a.mate)}.`, `You had mate in ${inMoves(a.mate)}.`));
-  else if (miss.net >= 1 && miss.prey && !(m.captured && m.to === miss.prey.to)) out.push(t(`Du hättest ${one(miss.prey.captured)} gewinnen können.`, `You could have won ${one(miss.prey.captured)}.`));
-  if (!out.length) out.push(-z.cp > 100 ? t('Du stehst noch gut, aber es gab einen viel stärkeren Zug.', 'You are still doing well, but there was a much stronger move.') : -z.cp > -100 ? t('Damit ist dein Vorteil weg.', 'That gives your advantage away.') : t(`Danach steht ${foe} klar besser.`, `After this ${foe} is clearly better.`));
-  return { text: out.join(' '), hit };
+  if (a.mate > 0) { tag = 'mate'; out.push(t(`Du hattest ein Matt in ${inMoves(a.mate)}.`, `You had mate in ${inMoves(a.mate)}.`)); }
+  else if (miss.net >= 1 && miss.prey && !(m.captured && m.to === miss.prey.to)) { tag ||= 'win'; out.push(t(`Du hättest ${one(miss.prey.captured)} gewinnen können.`, `You could have won ${one(miss.prey.captured)}.`)); }
+  if (!out.length) out.push(-z.cp > 100 ? t('Du stehst noch gut, aber es gab einen viel stärkeren Zug.', 'You are still doing well, but there was a much stronger move.') : -z.cp > -100 ? t('Damit ist dein Vorteil weg.', 'That gives your advantage away.') : better(foe));
+  return { text: out.join(' '), hit, tag };
 }
 /** Was macht den gefundenen Zug gut? */
 export function praise(fen, u, e) {

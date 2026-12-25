@@ -1,3 +1,4 @@
+import { store } from './util.js';
 // Jeder Bot ist ein Material, je härter, desto stärker. Alle spielen mit Stockfish.
 // blunder: Chance auf einen beliebigen Zug. window: wie viel schlechter (in Hundertstelbauern) ein Zug sein darf. limit: Stockfishs eigene Elo-Bremse.
 // elo: geschätzt aus rund 660 Partien der Bots untereinander und gegen Stockfish mit begrenzter Stärke (tools/bots_check.mjs).
@@ -17,7 +18,9 @@ export const BOTS = [
   { id: 'titan', name: 'Titan', elo: 3000, movetime: 1200, multipv: 1, de: 'Stockfish mit voller Kraft.', en: 'Stockfish at full power.', hi: ['Viel Glück.', 'Good luck.'] },
 ];
 const OLD = ['cork', 'chalk', 'pine', 'walnut', 'copper', 'jade', 'onyx', 'titan']; // Nummern aus Version 1.0
-export const botOf = id => BOTS.find(b => b.id === (typeof id === 'number' ? OLD[id] : id));
+/** Der Coach spielt so stark wie der Bot auf seiner Stufe. Die Stufe steigt nach einem Sieg und fällt nach einer Niederlage. */
+export const coachLevel = () => { const b = store.get('beaten', {}), i = BOTS.map(x => !!b[x.id]).lastIndexOf(true); return Math.min(BOTS.length - 1, store.get('coach', Math.max(0, i))); };
+export const botOf = id => id === 'coach' ? { ...BOTS[coachLevel()], id: 'coach', name: 'Coach' } : BOTS.find(b => b.id === (typeof id === 'number' ? OLD[id] : id));
 /** Wählt aus Stockfishs Vorschlägen je nach Stärke des Bots. */
 export function choose(bot, res, legal, rnd = Math.random) {
   if (rnd() < (bot.blunder || 0)) return legal[Math.floor(rnd() * legal.length)];
