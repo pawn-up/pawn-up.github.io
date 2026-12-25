@@ -1,0 +1,20 @@
+# Von Hand starten: Actions > Release > Run workflow. Legt für die Version aus version.json ein Release mit APK und IPA an.
+name: Release
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(jq -r .android.version version.json)
+          echo "$(jq -r .android.sha256 version.json)  pawn-up.apk" | sha256sum -c
+          mkdir out && cp pawn-up.apk "out/pawn-up-$V.apk" && cp pawn-up.ipa "out/pawn-up-$V.ipa"
+          jq -r '.android | .de + "\n\n" + .en' version.json > notes.md
+          gh release create "v$V" out/* --target "$GITHUB_SHA" --title "Pawn Up $V" --notes-file notes.md --latest
