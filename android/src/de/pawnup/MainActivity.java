@@ -1,0 +1,113 @@
+package de.pawnup;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.view.View;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+
+/** Zeigt die mitgelieferte Web-App. Alle Dateien kommen aus der APK, nur Lichess-Aufgaben aus dem Internet. */
+public class MainActivity extends Activity {
+    /** Von Google für App-Dateien reservierter Name; Anfragen dorthin verlassen das Gerät nie. */
+    static final String HOST = "appassets.androidplatform.net";
+    static final String START = "https://" + HOST + "/index.html";
+    static final int DARK = 0xFF2A1A3A;
+    private WebView web;
+
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        web = new WebView(this);
+        web.setBackgroundColor(getResources().getColor(R.color.win));
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
+        s.setTextZoom(100);
+        web.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        web.addJavascriptInterface(new Bridge(), "Android");
+        web.setWebViewClient(new Client());
+        setContentView(web);
+        if (state == null || web.restoreState(state) == null) web.loadUrl(START);
+    }
+
+    @Override protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        web.saveState(out);
+    }
+
+    @Override public void onBackPressed() {
+        if (web.canGoBack()) web.goBack();
+        else super.onBackPressed();
+    }
+
+    @Override protected void onPause() { super.onPause(); web.onPause(); }
+    @Override protected void onResume() { super.onResume(); web.onResume(); }
+    @Override protected void onDestroy() { web.destroy(); super.onDestroy(); }
+
+    static String mime(String p) {
+        String e = p.substring(p.lastIndexOf('.') + 1);
+        if (e.equals("html")) return "text/html";
+        if (e.equals("js")) return "text/javascript";
+        if (e.equals("css")) return "text/css";
+        if (e.equals("svg")) return "image/svg+xml";
+        if (e.equals("wasm")) return "application/wasm";
+        if (e.equals("woff2")) return "font/woff2";
+        return "text/plain";
+    }
+
+    private final class Client extends WebViewClient {
+        @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+            Uri u = r.getUrl();
+            if (!HOST.equals(u.getHost())) return null;
+            String p = u.getPath();
+            if (p == null || p.equals("/")) p = "/index.html";
+            String m = mime(p);
+            try {
+                boolean text = m.startsWith("text/") || m.endsWith("xml");
+                return new WebResourceResponse(m, text ? "utf-8" : null, getAssets().open("www" + p));
+            } catch (IOException e) {
+                WebResourceResponse no = new WebResourceResponse("text/plain", "utf-8", new ByteArrayInputStream(new byte[0]));
+                no.setStatusCodeAndReasonPhrase(404, "Not Found");
+                return no;
+            }
+        }
+
+        @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+            Uri u = r.getUrl();
+            if (HOST.equals(u.getHost())) return false;
+            if ("https".equals(u.getScheme())) {
+                try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (RuntimeException e) { /* kein Browser da */ }
+            }
+            return true;
+        }
+    }
+
+    final class Bridge {
+        /** Färbt Status- und Navigationsleiste passend zum hellen oder dunklen Design. */
+        @JavascriptInterface public void bars(final boolean light) {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    int flags = 0;
+                    if (light && Build.VERSION.SDK_INT >= 23) flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                    if (light && Build.VERSION.SDK_INT >= 26) flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                    getWindow().getDecorView().setSystemUiVisibility(flags);
+                    getWindow().setStatusBarColor(light ? Color.WHITE : DARK);
+                    getWindow().setNavigationBarColor(light && Build.VERSION.SDK_INT >= 26 ? 0xFFF1E8FA : light ? Color.BLACK : 0xFF3D2852);
+                    web.setBackgroundColor(light ? Color.WHITE : DARK);
+                }
+            });
+        }
+    }
+}

@@ -1,1 +1,26 @@
-# pawn-up.github.io
+# Pawn Up
+
+Kostenlose Schach-App auf Deutsch und Englisch: tägliches Rätsel, Taktikaufgaben, Lektionen, Bots und Damen-Rätsel.
+
+- Website: https://pawn-up.github.io
+- Android: dieselbe App, verpackt als APK (`android/`)
+
+## Aufbau
+
+| Ordner | Inhalt |
+| --- | --- |
+| `index.html`, `style.css`, `js/`, `data/` | die App, ohne Build-Schritt |
+| `engine/` | Stockfish 19 Lite mit einem Thread |
+| `android/` | Android-Hülle, `android/build.sh` baut die APK |
+| `tools/` | Erzeugen und Prüfen der Aufgaben, Browsertest `tools/test.mjs` |
+
+Lokal starten: `python3 -m http.server` und http://localhost:8000 öffnen.
+
+## Herkunft und Lizenzen
+
+- Pawn Up: GPL-3.0, siehe `LICENSE`
+- [Stockfish.js](https://github.com/nmrugg/stockfish.js) 19 Lite (npm-Paket `stockfish`): GPL-3.0
+- [chess.js](https://github.com/jhlywa/chess.js) 1.4.0: BSD-2-Clause, siehe `js/chess.LICENSE.txt`
+- Schriften Fredoka und Nunito: SIL Open Font License 1.1
+- Online-Aufgaben: [Lichess](https://database.lichess.org/), CC0
+- Figuren, Lektionen, Mattaufgaben und Damen-Rätsel sind eigene Arbeit. Keine Verbindung zu chess.com oder Lichess.

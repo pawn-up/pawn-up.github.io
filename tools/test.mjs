@@ -1,0 +1,89 @@
+// Prüft die App im Browser: node tools/test.mjs <Ordner für Bilder>   (braucht playwright)
+import { createRequire } from 'node:module'; import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
+const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT || 'playwright');
+const root = path.resolve(process.env.WWW || path.join(import.meta.dirname, '..')), out = process.argv[2] || '/tmp/shots'; fs.mkdirSync(out, { recursive: true });
+const mime = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', wasm: 'application/wasm', woff2: 'font/woff2', txt: 'text/plain; charset=utf-8', webmanifest: 'application/json' };
+const srv = http.createServer((q, r) => { const f = path.join(root, q.url.split('?')[0] === '/' ? 'index.html' : q.url.split('?')[0]); if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': mime[f.split('.').pop()] || 'text/plain' }); r.end(fs.readFileSync(f)); }).listen(0);
+const url = `http://localhost:${srv.address().port}/`, demo = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'lichess-sample.json')));
+let fails = 0; const ok = (n, v) => { console.log(v ? 'ok  ' : 'FAIL', n); if (!v) fails++; };
+const br = await chromium.launch();
+async function open(opt = {}, online = false, init = {}) {
+  const c = await br.newContext({ viewport: { width: 412, height: 860 }, deviceScaleFactor: 1.5, hasTouch: true, isMobile: true, locale: 'de-DE', colorScheme: 'dark', serviceWorkers: 'block', ...opt }), p = await c.newPage(); p.setDefaultTimeout(9000);
+  p.errs = []; p.on('pageerror', e => p.errs.push(e.message)); p.on('console', m => m.type() === 'error' && !/Failed to load/.test(m.text()) && p.errs.push(m.text()));
+  await p.route('https://lichess.org/**', r => online ? r.fulfill({ json: r.request().url().includes('batch') ? { puzzles: [demo] } : demo, headers: { 'access-control-allow-origin': '*' } }) : r.abort());
+  await p.addInitScript(i => { for (const k in i) if (localStorage.getItem('pu.' + k) === null) localStorage.setItem('pu.' + k, JSON.stringify(i[k])); }, init);
+  await p.goto(url); await p.waitForSelector('.tiles').catch(e => { console.log(p.errs); throw e; }); return p;
+}
+const to = async (p, h) => { await p.evaluate(x => { location.hash = x; }, h); await p.waitForTimeout(350); };
+const shot = (p, n) => p.screenshot({ path: `${out}/${n}.png` });
+const tap = async (p, s) => { const b = await p.locator(`.squares i[data-s=${s}]`).boundingBox(); await p.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); };
+const mv = async (p, u) => { await tap(p, u.slice(0, 2)); await tap(p, u.slice(2, 4)); if (u[4]) await p.click(`.promo [data-k=${u[4]}]`); };
+const get = (p, k) => p.evaluate(k => JSON.parse(localStorage.getItem('pu.' + k)), k);
+const wide = p => p.evaluate(() => { const m = document.querySelector('main'); return m.scrollWidth <= m.clientWidth && document.documentElement.scrollWidth <= innerWidth; });
+
+const tests = {
+  async daily() {
+    const p = await open({}, true); await p.waitForTimeout(300); await shot(p, 'home-dark'); ok('Start passt in die Breite', await wide(p));
+    await to(p, 'daily'); await shot(p, 'daily'); const line = demo.puzzle.solution;
+    ok('Lichess-Stellung = FEN der Antwort', (await get(p, 'daily')).p.fen.split(' ').slice(0, 2).join() === demo.puzzle.fen.split(' ').slice(0, 2).join());
+    await mv(p, 'g6e5'); await p.waitForTimeout(700); ok('Falscher Zug kostet ein Herz', (await get(p, 'daily')).hearts === 4);
+    for (let i = 0; i < line.length; i += 2) { await mv(p, line[i]); await p.waitForTimeout(700); }
+    ok('Tägliches Rätsel gelöst', (await get(p, 'daily')).state === 'won'); ok('Serie zählt', /1 Tag/.test(await p.textContent('#say'))); ok('keine Fehler (daily)', !p.errs.length || console.log(p.errs));
+    await shot(p, 'daily-won');
+    const l = await open(); await to(l, 'daily'); const d = (await get(l, 'daily')).p; ok('Ohne Internet kommt ein eigenes Rätsel', !d.lichess);
+    const legalWrong = await l.evaluate(async d => { const { Chess } = await import('./js/chess.js'); const c = new Chess(d.fen); return c.moves({ verbose: true }).filter(m => m.from + m.to !== d.line[0].slice(0, 4) && !m.promotion).map(m => m.from + m.to).slice(0, 1)[0]; }, d);
+    for (let i = 0; i < 5; i++) { await mv(l, legalWrong); await l.waitForTimeout(650); } await l.waitForTimeout(6000); ok('Nach fünf Fehlern Lösung', (await get(l, 'daily')).state === 'lost' && await l.isVisible('#ok')); ok('Matt steht auf dem Brett', await l.locator('.chk').count() === 1); ok('keine Fehler (verloren)', !l.errs.length || console.log(l.errs));
+  },
+  async train() {
+    const p = await open(); await to(p, 'tactics'); await shot(p, 'tactics'); ok('Taktik Breite', await wide(p));
+    for (let k = 0; k < 3; k++) {
+      await to(p, 'train'); await p.waitForSelector('#hint'); const id = (await get(p, 'seen')).at(-1);
+      const z = await p.evaluate(async id => (await (await import('./js/puzzles.js')).offline()).find(x => x.id === id), id);
+      if (!k) await shot(p, 'train'); for (let i = 0; i < z.line.length; i += 2) { await mv(p, z.line[i]); await p.waitForTimeout(700); }
+      ok(`Aufgabe ${k + 1} gelöst`, await p.isVisible('#nx')); await to(p, 'tactics');
+    }
+    ok('Wertung steigt', await get(p, 'rating') > 600); await to(p, 'train'); await p.click('#sol'); await p.waitForSelector('#nx', { timeout: 9000 }); ok('Lösung wird gezeigt', true);
+    const q = await open({}, true, { rating: 900, angle: 'fork' }); await to(q, 'train'); ok('Lichess-Stapel wird genutzt', /Lichess/.test(await q.textContent('#src')));
+    const o = await open({}, false, { rating: 900, angle: 'fork' }); await to(o, 'train'); ok('Offline-Ersatz mit Hinweis', await o.locator('#toast.on').count() === 1);
+    for (const x of [p, q, o]) ok('keine Fehler (Taktik)', !x.errs.length || console.log(x.errs));
+  },
+  async sprint() {
+    const p = await open(); await to(p, 'sprint'); await p.waitForTimeout(300); await shot(p, 'sprint'); let n = 0;
+    for (let k = 0; k < 6 && await p.locator('#clock').count(); k++) {
+      const u = await p.evaluate(async () => { const { Chess } = await import('./js/chess.js'); const all = await (await import('./js/puzzles.js')).offline(); const men = document.querySelector('#board').getAttribute('aria-label'); const M = { p: 'Bauer', n: 'Springer', b: 'Läufer', r: 'Turm', q: 'Dame', k: 'König' }; const lab = f => new Chess(f).board().flat().filter(Boolean).map(x => `${x.color === 'w' ? 'Weiß' : 'Schwarz'} ${M[x.type]} ${x.square}`).join(', '); const z = all.find(x => lab(x.fen) === men); const c = new Chess(z.fen); const w = c.moves({ verbose: true }).map(m => m.from + m.to).find(u => u !== z.line[0].slice(0, 4)); return { good: z.line, bad: w }; });
+      if (k < 3) { for (let i = 0; i < u.good.length; i += 2) { await mv(p, u.good[i]); await p.waitForTimeout(650); } n++; } else await mv(p, u.bad); await p.waitForTimeout(900);
+    }
+    ok('Sprint endet nach drei Fehlern, 3 Punkte', await p.isVisible('.over') && await get(p, 'sprint') === 3); await shot(p, 'sprint-end'); ok('keine Fehler (Sprint)', !p.errs.length || console.log(p.errs));
+  },
+  async lessons() {
+    const p = await open(); const L = fs.readFileSync(root + '/data/lessons.txt', 'utf8').trim().split('\n#').map(b => b.split('\n').slice(1).map(l => l.split('|')[3])); let good = 0; await to(p, 'learn'); await shot(p, 'learn'); ok('Lernpfad Breite', await wide(p));
+    for (let i = 0; i < L.length; i++) { await to(p, 'lesson-' + i); for (const m of L[i]) { if (m) await mv(p, m.split(',')[0]); await p.waitForSelector('#nx', { timeout: 3000 }).catch(async e => { await shot(p, 'fail'); console.log(await p.evaluate(() => location.hash), p.errs); throw new Error('Lektion ' + i + ' ' + m); }); if (i === 13) await shot(p, 'lesson'); await p.click('#nx'); await p.waitForTimeout(60); } if ((await get(p, 'lessons')).includes(i)) good++; }
+    ok(`alle ${L.length} Lektionen spielbar`, good === L.length); await to(p, 'learn'); await shot(p, 'learn-done'); ok('keine Fehler (Lektionen)', !p.errs.length || console.log(p.errs));
+  },
+  async bots() {
+    const p = await open({ colorScheme: 'light' }); await to(p, 'bots'); await shot(p, 'bots-light'); ok('Bots Breite', await wide(p)); await p.click('#play'); await p.waitForTimeout(400);
+    await mv(p, 'e2e4'); await p.waitForFunction(() => JSON.parse(localStorage.getItem('pu.game')).moves.length === 2, null, { timeout: 25000 }); ok('Bot antwortet mit Stockfish', true);
+    await p.click('#hint'); await p.waitForFunction(() => document.querySelectorAll('.sel').length === 2, null, { timeout: 9000 }); ok('Tipp zeigt Zug', true); await shot(p, 'game-light');
+    await p.click('#back'); ok('Zurücknehmen', (await get(p, 'game')).moves.length === 0); await mv(p, 'd2d4'); await p.waitForFunction(() => JSON.parse(localStorage.getItem('pu.game')).moves.length === 2, null, { timeout: 9000 });
+    await p.reload(); await p.waitForTimeout(500); ok('Partie bleibt nach Neustart', (await get(p, 'game')).moves.length === 2 && await p.locator('.man').count() === 32);
+    await p.click('#resign'); await p.click('#resign'); ok('Aufgeben', await p.isVisible('.over')); await p.click('#re'); await p.waitForFunction(() => JSON.parse(localStorage.getItem('pu.game')).moves.length === 1, null, { timeout: 9000 }); ok('Revanche mit Schwarz: Bot beginnt', true);
+    await p.evaluate(() => localStorage.setItem('pu.game', JSON.stringify({ bot: 0, me: 'w', moves: ['e2e4', 'e7e5', 'd1h5', 'b8c6', 'f1c4', 'g8f6'] }))); await p.goto(url + '#home'); await p.reload(); await p.waitForSelector('.tiles'); await shot(p, 'home-light'); await to(p, 'game'); await mv(p, 'h5f7'); await p.waitForTimeout(200); ok('Matt gewinnt und zählt', (await get(p, 'beaten'))?.kruemel === 1); await shot(p, 'won-light');
+    ok('keine Fehler (Bots)', !p.errs.length || console.log(p.errs));
+  },
+  async queens() {
+    const p = await open(); await to(p, 'logic'); await shot(p, 'logic'); ok('Logik Breite', await wide(p)); const Q = fs.readFileSync(root + '/data/queens.txt', 'utf8').trim().split('\n').map(l => l.split(' ')); let bad = 0;
+    for (const id of [0, 35, 65, 119]) {
+      await to(p, 'queens-' + id); const n = +Q[id][0], cell = async (r, c) => { const b = await p.locator('#q i').nth(r * n + c).boundingBox(); await p.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); };
+      if (id === 119) { await cell(0, 0); await cell(0, 0); await cell(0, 2); await cell(0, 2); ok('Konflikt wird rot', await p.locator('.q .bad').count() === 2); await shot(p, 'queens'); await p.click('#clear'); }
+      for (let r = 0; r < n; r++) { await cell(r, +Q[id][4][r]); await cell(r, +Q[id][4][r]); } if (!(await get(p, 'queens'))?.[id]) bad++; }
+    ok('Damen-Rätsel lösbar (4 Größen)', !bad); await shot(p, 'queens-won'); ok('keine Fehler (Damen)', !p.errs.length || console.log(p.errs));
+  },
+  async misc() {
+    const p = await open({ locale: 'en-US', viewport: { width: 360, height: 640 }, colorScheme: 'light' }); ok('Englisch automatisch', /Daily puzzle/.test(await p.textContent('main')));
+    for (const h of ['home', 'daily', 'tactics', 'train', 'learn', 'lesson-0', 'bots', 'game', 'logic', 'queens-0', 'settings']) { await to(p, h); ok('360 px: ' + h, await wide(p)); if (/daily|settings|lesson/.test(h)) await shot(p, 'en-' + h); }
+    await to(p, 'settings'); await p.click('[data-v=dark]'); ok('Dunkel wählbar', await p.evaluate(() => getComputedStyle(document.body).backgroundColor) === 'rgb(42, 26, 58)'); await p.click('[data-v=de]'); ok('Deutsch wählbar', /Einstellungen/.test(await p.textContent('h1'))); ok('keine Fehler (misc)', !p.errs.length || console.log(p.errs));
+  },
+};
+const only = process.argv[3]; const run = Object.entries(tests).filter(([k]) => !only || only.split(',').includes(k));
+await Promise.all(run.map(async ([k, f]) => { try { await f(); } catch (e) { ok(k + ': ' + e.message.split('\n')[0], false); } }));
+await br.close(); srv.close(); console.log(fails ? fails + ' Fehler' : 'Alles in Ordnung'); process.exit(fails ? 1 : 0);
