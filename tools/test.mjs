@@ -84,12 +84,17 @@ const tests = {
     for (const x of [p, q, s]) ok('keine Fehler (Analyse)', !x.errs.length || console.log(x.errs));
   },
   async queens() {
-    const p = await open(); await to(p, 'logic'); await shot(p, 'logic'); ok('Logik Breite', await wide(p)); const Q = fs.readFileSync(root + '/data/queens.txt', 'utf8').trim().split('\n').map(l => l.split(' ')); let bad = 0;
-    for (const id of [0, 35, 65, 119]) {
-      await to(p, 'queens-' + id); const n = +Q[id][0], cell = async (r, c) => { const b = await p.locator('#q i').nth(r * n + c).boundingBox(); await p.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); };
-      if (id === 119) { await cell(0, 0); await cell(0, 0); await cell(0, 2); await cell(0, 2); ok('Konflikt wird rot', await p.locator('.q .bad').count() === 2); await shot(p, 'queens'); await p.click('#clear'); }
-      for (let r = 0; r < n; r++) { await cell(r, +Q[id][4][r]); await cell(r, +Q[id][4][r]); } if (!(await get(p, 'queens'))?.[id]) bad++; }
-    ok('Damen-Rätsel lösbar (4 Größen)', !bad); await shot(p, 'queens-won'); ok('keine Fehler (Damen)', !p.errs.length || console.log(p.errs));
+    const p = await open(); await p.evaluate(() => { location.hash = 'logic'; }); await p.waitForTimeout(1500); ok('Beim ersten Mal kommt die Anleitung', /queens-start/.test(p.url())); await shot(p, 'queens-guide1'); const Q = fs.readFileSync(root + '/data/queens.txt', 'utf8').trim().split('\n').map(l => l.split(' ')); let bad = 0;
+    const tapAt = async (n, i) => { const b = await p.locator('#q i').nth(i).boundingBox(); await p.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); await p.waitForTimeout(40); }, count = s => p.locator('.q ' + s).count();
+    await tapAt(4, 0); ok('Anleitung führt', await count('img') === 0); await tapAt(4, 7); await p.waitForTimeout(400); await shot(p, 'queens-guide2'); await p.click('#nx'); await tapAt(4, 14); await tapAt(4, 8); await tapAt(4, 1); await p.waitForTimeout(700); ok('Anleitung geschafft', await p.locator('.dock.good').count() === 1); await p.click('#nx'); await p.waitForTimeout(900); ok('Danach ein leichtes Rätsel', /queens-120/.test(p.url()));
+    await to(p, 'logic'); await shot(p, 'logic'); ok('Logik Breite', await wide(p) && await p.locator('.nums button').count() === 30);
+    for (const id of [120, 149, 0, 35, 65, 119]) {
+      await to(p, 'queens-' + id); const n = +Q[id][0], sol = [...Q[id][4]].map(Number);
+      if (id === 119) { await tapAt(n, 0); await tapAt(n, 2); ok('Gesperrtes Feld wird erklärt', await count('img') === 1 && /schon eine Dame|berühren/.test(await p.textContent('#say'))); await p.waitForTimeout(300); await shot(p, 'queens-why'); await tapAt(n, 0); ok('Zweimal tippen setzt ein Kreuz', await count('.x') === 1); await p.click('#clear'); }
+      for (let r = 0; r < n; r++) await tapAt(n, r * n + sol[r]); if (!(await get(p, 'queens'))?.[id]) bad++; }
+    ok('Damen-Rätsel lösbar (5 Größen)', !bad); await p.waitForTimeout(700); await shot(p, 'queens-won');
+    await to(p, 'queens-64'); await p.click('#hint'); await p.waitForTimeout(300); await shot(p, 'queens-tip'); ok('Tipp begründet', (await p.textContent('#say')).length > 60 && await count('.hl') > 0); for (let k = 0; k < 200 && !(await get(p, 'queens'))?.[64]; k++) await p.click('#hint'); ok('Tipps führen bis zur Lösung', !!(await get(p, 'queens'))?.[64]);
+    await to(p, 'queens-10'); await p.click('#rules'); await p.waitForTimeout(400); await shot(p, 'queens-rules'); ok('Regeln abrufbar', await p.locator('.rules li').count() === 3); await p.click('#shut'); const f = [...Q[10][4]].map(Number)[0] === 0 ? 1 : 0; await tapAt(6, f); await p.click('#hint'); ok('Falsche Dame wird erkannt', /steht falsch/.test(await p.textContent('#say'))); ok('keine Fehler (Damen)', !p.errs.length || console.log(p.errs));
   },
   async coach() {
     const p = await open({ colorScheme: 'light' }); await to(p, 'bots'); await shot(p, 'coach-bots'); ok('Bots mit Coach Breite', await wide(p)); await p.click('#coach'); await p.waitForTimeout(1300); await shot(p, 'coach-start');

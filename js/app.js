@@ -71,7 +71,7 @@ async function home() {
   <div class="list">${g ? row('game', pic(botOf(g.bot).id), t(`Partie gegen ${botOf(g.bot).name}`, `Game against ${botOf(g.bot).name}`), t('Weiterspielen, Zug ', 'Continue, move ') + ((g.moves.length >> 1) + 1)) : last && !last.seen ? row('review-' + last.id, pic(last.bot), t('Letzte Partie analysieren', 'Review your last game'), t(`Gegen ${botOf(last.bot).name}`, `Against ${botOf(last.bot).name}`)) : last ? row('games', pic(last.bot), t('Letzte Partien', 'Recent games'), t('Ansehen und analysieren', 'View and review')) : ''}
   ${nx < 0 ? '' : row('lesson-' + nx, `<span class="th g">${glyph(L[nx].type)}</span>`, t('Nächste Lektion', 'Next lesson'), esc(t(L[nx].de, L[nx].en)))}
   ${row('train', `<span class="th g">${glyph('n')}</span>`, t('Taktik üben', 'Train tactics'), `${t('Deine Wertung', 'Your rating')}: ${r}`)}
-  ${row('logic', `<span class="th g">${glyph('q')}</span>`, t('Damen-Rätsel', 'Queens puzzle'), t(`${qs} von 120 gelöst`, `${qs} of 120 solved`))}</div>
+  ${row('logic', `<span class="th g">${glyph('q')}</span>`, t('Damen-Rätsel', 'Queens puzzle'), t(`${qs} von 150 gelöst`, `${qs} of 150 solved`))}</div>
   <div class="foot">${btn('play', t('Spielen', 'Play'))}</div>`;
   $('#play').onclick = () => go('bots'); links(); stage.show($('.hero img'), face);
   if (!today) { const d = await dailyPuzzle(); if (my === screen) $('#goal').textContent = goal(d.p); }
@@ -140,7 +140,7 @@ function puzzles() {
   const pts = h.map((v, i) => `${(h.length < 2 ? 100 : i / (h.length - 1) * 100).toFixed(1)},${(hi === lo ? 50 : 92 - (v - lo) / (hi - lo) * 84).toFixed(1)}`), mon = (new Date().getDay() + 6) % 7, wd = t('Mo Di Mi Do Fr Sa So', 'Mo Tu We Th Fr Sa Su').split(' ');
   app.innerHTML = big(t('Rätsel', 'Puzzles'), flame()) + `<div class="rate"><span><strong>${r}</strong><span class="soft">${t('Taktikwertung, Bestwert', 'Tactics rating, best')} ${store.get('best', 600)}</span></span>${h.length > 2 ? `<svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="${t('Verlauf deiner Wertung', 'Your rating history')}"><polyline points="${pts.join(' ')}" fill="none" stroke="currentColor" stroke-width="2.5" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/></svg>` : ''}</div>
   <div class="chips" role="group" aria-label="${t('Thema', 'Theme')}">${P.ANGLES.map(x => `<button data-a="${x[0]}" aria-pressed="${x[0] === a}">${t(x[1], x[2])}</button>`).join('')}</div><div class="pad">${btn('start', t('Taktik üben', 'Train tactics'))}</div>
-  <div class="list" style="margin-top:8px">${row('daily', pic('gold'), t('Rätsel des Tages', 'Puzzle of the day'), t('Fünf Herzen, jeden Tag neu', 'Five hearts, new every day'))}${row('sprint', `<span class="th g">${icon('clock')}</span>`, t('3-Minuten-Sprint', '3-minute sprint'), `${t('Rekord', 'Record')}: ${store.get('sprint', 0)}`)}${row('logic', `<span class="th g">${glyph('q')}</span>`, t('Damen-Rätsel', 'Queens puzzle'), t(`${qs} von 120 gelöst`, `${qs} of 120 solved`))}</div>
+  <div class="list" style="margin-top:8px">${row('daily', pic('gold'), t('Rätsel des Tages', 'Puzzle of the day'), t('Fünf Herzen, jeden Tag neu', 'Five hearts, new every day'))}${row('sprint', `<span class="th g">${icon('clock')}</span>`, t('3-Minuten-Sprint', '3-minute sprint'), `${t('Rekord', 'Record')}: ${store.get('sprint', 0)}`)}${row('logic', `<span class="th g">${glyph('q')}</span>`, t('Damen-Rätsel', 'Queens puzzle'), t(`${qs} von 150 gelöst`, `${qs} of 150 solved`))}</div>
   <h3 class="sec" style="padding-bottom:12px">${t('Diese Woche', 'This week')}</h3><div class="week" style="padding-bottom:20px">${wd.map((w, i) => { const on = days[dayKey(shift(i - mon))]; return `<span class="${on ? 'on' : ''} ${i === mon ? 'now' : ''}"><i>${on ? icon('check') : ''}</i>${w}</span>`; }).join('')}</div>`;
   $$('[data-a]').forEach(b => { b.onclick = () => { store.set('angle', b.dataset.a); $$('[data-a]').forEach(x => x.setAttribute('aria-pressed', x === b)); }; });
   $('#start').onclick = () => go('train'); links();
@@ -418,42 +418,79 @@ async function review(arg) {
 
 /* ---------- Damen-Rätsel ---------- */
 async function logic() {
-  const my = screen, all = await Q.levels(), dn = store.get('queens', {}); if (my !== screen) return; let n = store.get('qsize', 6);
-  app.innerHTML = top(t('Damen-Rätsel', 'Queens puzzle'), 'puzzles') + `<p class="pad soft" style="padding-block:6px 18px">${t('Eine Dame in jede Zeile, jede Spalte und jede Farbe. Zwei Damen dürfen sich nie berühren, auch nicht schräg.', 'One queen in every row, column and colour. Two queens may never touch, not even diagonally.')}</p><div class="pad"><div class="seg">${[6, 7, 8, 9].map(k => `<button data-n="${k}">${k} × ${k}</button>`).join('')}</div></div><div class="nums"></div>`;
-  const show = () => { $$('[data-n]').forEach(x => x.setAttribute('aria-pressed', +x.dataset.n === n)); $('.nums').innerHTML = all.map((p, i) => p.n === n ? `<button data-go="queens-${i}" class="${dn[i] ? 'ok' : ''}" aria-label="${t('Rätsel', 'Puzzle')} ${i % 30 + 1}${dn[i] ? ', ' + t('gelöst', 'solved') : ''}">${i % 30 + 1}</button>` : '').join(''); links(); };
+  const my = screen, all = await Q.levels(), dn = store.get('queens', {}); if (my !== screen) return; if (!store.get('qhelp', false)) return go('queens-start'); let n = store.get('qsize', 5);
+  app.innerHTML = top(t('Damen-Rätsel', 'Queens puzzle'), 'puzzles') + `<div class="pad" style="padding-top:8px"><div class="seg">${[5, 6, 7, 8, 9].map(k => `<button data-n="${k}">${k} × ${k}</button>`).join('')}</div></div><div class="nums"></div><div class="list">${row('queens-start', `<span class="th g">${icon('learn')}</span>`, t('So geht es', 'How to play'), t('Kurze Anleitung zum Mitmachen', 'A short guide to play along'))}</div><div class="foot">${btn('nx', '')}</div>`;
+  const show = () => {
+    const ids = all.flatMap((p, i) => p.n === n ? [i] : []), nxt = ids.find(i => !dn[i]) ?? ids[0]; $$('[data-n]').forEach(x => x.setAttribute('aria-pressed', +x.dataset.n === n));
+    $('.nums').innerHTML = ids.map((i, k) => `<button data-go="queens-${i}" class="${dn[i] ? 'ok' : ''}" aria-label="${t('Rätsel', 'Puzzle')} ${k + 1}${dn[i] ? ', ' + t('gelöst', 'solved') : ''}">${k + 1}</button>`).join(''); links();
+    $('#nx').textContent = t(`Rätsel ${ids.indexOf(nxt) + 1} spielen`, `Play puzzle ${ids.indexOf(nxt) + 1}`); $('#nx').onclick = () => go('queens-' + nxt);
+  };
   $$('[data-n]').forEach(x => { x.onclick = () => { store.set('qsize', n = +x.dataset.n); show(); }; }); show();
 }
+const RULES = () => [t('In jede Farbe kommt genau eine Dame.', 'Every colour gets exactly one queen.'), t('Auch in jede Zeile und in jede Spalte kommt genau eine.', 'So does every row and every column.'), t('Damen dürfen sich nicht berühren, auch nicht schräg.', 'Queens may not touch, not even diagonally.')];
 async function queens(arg) {
-  const my = screen, all = await Q.levels(); if (my !== screen) return; const id = +arg, p = all[id]; if (!p) return go('logic'); const n = p.n, saved = store.get('qs.' + id, null);
-  let cells = saved?.c?.length === n * n ? saved.c : Array(n * n).fill(0), secs = saved?.s || 0, hist = [], over = false, hintAt = -1, drag = null;
-  const fmt = s => `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`, lv = [t('Leicht', 'Easy'), t('Mittel', 'Medium'), t('Schwer', 'Hard'), t('Sehr schwer', 'Very hard')][p.level - 1];
-  app.innerHTML = top(`${n} × ${n}, ${t('Nr.', 'no.')} ${id % 30 + 1}`, 'logic', `<span id="clock">${fmt(secs)}</span>`) + `<section class="ask" id="say" aria-live="polite"></section><div class="q" id="q" style="grid-template:repeat(${n},1fr)/repeat(${n},1fr)"></div><footer class="dock" id="dock"><div class="pair">${btn('undo', t('Rückgängig', 'Undo'), 'alt')}${btn('clear', t('Leeren', 'Clear'), 'alt')}${btn('hint', t('Tipp', 'Hint'), 'alt')}</div></footer>`;
-  const rule = `${lv}<p class="soft">${t('Einmal tippen für ein Kreuz, zweimal für eine Dame. Wischen setzt viele Kreuze.', 'Tap once for a cross, twice for a queen. Swipe to cross out many.')}</p>`; const say = (h, c = '') => { ask(h, c); $('#say').classList.remove('long'); }; say(rule);
-  const el = $('#q'); el.innerHTML = p.region.map((r, i) => `<i style="background:${Q.COLORS[r]};--x:${i % n === n - 1 ? 0 : p.region[i + 1] !== r ? '3px' : '1px'};--y:${i >= n * (n - 1) ? 0 : p.region[i + n] !== r ? '3px' : '1px'}"></i>`).join('');
-  const X = icon('erase', 'x').replace('M5 6l14 12M19 6L5 18', 'M3 3l18 18M21 3L3 21');
-  const draw = () => { const bad = Q.conflicts(p, cells); [...el.children].forEach((c, i) => { if (c.dataset.v !== String(cells[i])) { c.dataset.v = cells[i]; c.innerHTML = cells[i] === 1 ? X : cells[i] === 2 ? glyph('q') : ''; if (cells[i]) c.firstChild.animate([{ transform: 'scale(.4)', opacity: 0 }, { transform: 'scale(1.15)', opacity: 1, offset: .65 }, { transform: 'none' }], { duration: cells[i] === 2 ? 260 : 130 }); } c.classList.toggle('bad', bad.includes(i)); c.classList.toggle('hint', i === hintAt); }); if ($('#undo')) $('#undo').disabled = !hist.length; };
-  const save = () => store.set('qs.' + id, { c: cells, s: secs });
-  const iv = setInterval(() => { if (document.hidden || over) return; secs++; $('#clock').textContent = fmt(secs); if (secs % 5 === 0) save(); }, 1000); cleanup = () => { clearInterval(iv); if (!over) save(); };
-  const push = () => { hist.push([...cells]); hintAt = -1; };
+  const my = screen, all = await Q.levels(); if (my !== screen) return; const guide = arg === 'start', id = +arg, p = guide ? Q.FIRST : all[id]; if (!p) return go('logic');
+  const n = p.n, saved = guide ? null : store.get('qs.' + id, null), ids = all.flatMap((q, i) => q.n === n ? [i] : []), after = guide ? all.findIndex(q => q.n === 5) : ids[ids.indexOf(id) + 1] ?? all.findIndex(q => q.n === n + 1); if (guide) store.set('qhelp', true);
+  let cells = saved?.c?.length === n * n ? saved.c : Array(n * n).fill(0), secs = saved?.s || 0, hist = [], over = false, drag = null, tip = null, mark = [], ring = [], step = 0;
+  const fmt = s => `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`, lv = [t('Sehr leicht', 'Very easy'), t('Leicht', 'Easy'), t('Mittel', 'Medium'), t('Schwer', 'Hard'), t('Sehr schwer', 'Very hard')][p.level];
+  app.innerHTML = top(guide ? t('So geht es', 'How to play') : `${n} × ${n}, ${t('Nr.', 'no.')} ${ids.indexOf(id) + 1}`, 'logic', guide ? '' : `<span id="clock">${fmt(secs)}</span>`) + `<section class="ask" id="say" aria-live="polite"></section><div class="q" id="q" style="grid-template:repeat(${n},1fr)/repeat(${n},1fr)"></div><p class="under soft" id="left"></p><footer class="${guide ? 'dock' : 'tools'}" id="dock">${guide ? '' : tool('rules', 'learn', t('Regeln', 'Rules')) + tool('clear', 'erase', t('Leeren', 'Clear')) + tool('undo', 'undo', t('Rückgängig', 'Undo')) + tool('hint', 'hint', t('Tipp', 'Hint'))}</footer>`;
+  const say = h => { ask(h); $('#say').classList.remove('long'); }, idle = () => say(`${lv}<p class="soft">${t('Eine Dame in jede Farbe, Zeile und Spalte. Tippe auf ein Feld, um eine Dame zu setzen.', 'One queen in every colour, row and column. Tap a square to place a queen.')}</p>`);
+  const el = $('#q'), at2 = (i, j, inside) => inside && p.region[i] === p.region[j] ? 'in' : 'out';
+  el.innerHTML = p.region.map((r, i) => `<i style="background:${Q.COLORS[r]}" class="r-${at2(i, i + 1, i % n < n - 1)} b-${at2(i, i + n, i < n * (n - 1))}"></i>`).join('');
+  const X = icon('erase', 'x');
+  const draw = () => {
+    const bad = Q.conflicts(p, cells), free = Q.open(p, cells); el.classList.toggle('focus', !!mark.length);
+    [...el.children].forEach((c, i) => {
+      const v = cells[i] || (free[i] ? 0 : 'dot'); if (c.dataset.v !== String(v)) { c.dataset.v = v; c.innerHTML = v === 1 ? X : v === 2 ? '<img src="img/onyx.webp" alt="">' : ''; if (v === 1 || v === 2) c.firstChild.animate([{ transform: v === 2 ? 'translateY(-45%) scale(1.25)' : 'scale(.4)', opacity: 0 }, { transform: 'translateY(3%) scale(.97)', opacity: 1, offset: .7 }, { transform: 'none' }], { duration: v === 2 ? 260 : 130, easing: 'cubic-bezier(.3,.8,.4,1)' }); }
+      c.classList.toggle('bad', bad.includes(i)); c.classList.toggle('hl', mark.includes(i)); c.classList.toggle('ring', ring.includes(i));
+    });
+    const k = cells.filter(v => v === 2).length; $('#left').textContent = t(`${k} von ${n} Damen`, `${k} of ${n} queens`); if ($('#undo')) $('#undo').disabled = !hist.length;
+  };
+  const show = (m, r = []) => { mark = m; ring = r; draw(); };
+  const save = () => { if (!guide) store.set('qs.' + id, { c: cells, s: secs }); };
+  const iv = guide ? 0 : setInterval(() => { if (document.hidden || over) return; secs++; $('#clock').textContent = fmt(secs); if (secs % 5 === 0) save(); }, 1000); cleanup = () => { clearInterval(iv); if (!over) save(); };
+  const push = () => { hist.push([...cells]); tip = null; mark = []; ring = []; };
   const check = () => {
-    draw(); save(); if (!Q.solved(p, cells)) return; over = true; clearInterval(iv); sound('end'); [...el.children].forEach((c, i) => c.firstChild && cells[i] === 2 && c.firstChild.animate([{ transform: 'none' }, { transform: 'translateY(-22%) scale(1.18)' }, { transform: 'none' }], { duration: 420, delay: (i / n | 0) * 70, easing: 'ease-in-out' }));
+    draw(); save(); if (!Q.solved(p, cells)) { const s = !guide && cells.includes(2) && Q.stuck(p, cells); if (s) { say(s.text); show(s.mark); } return; }
+    over = true; clearInterval(iv); show([]); sound('queens'); [...el.children].forEach((c, i) => cells[i] === 2 && c.firstChild.animate([{ transform: 'none' }, { transform: 'translateY(-24%) scale(1.18)' }, { transform: 'none' }], { duration: 440, delay: 200 + (i / n | 0) * 80, easing: 'ease-in-out' }));
+    if (guide) { say(t('Geschafft. Das war schon das ganze Rätsel.', 'Done. That was the whole puzzle.')); done('good', t('Du kannst es', 'You got it'), t('Die ersten Rätsel sind klein und sehr leicht.', 'The first puzzles are small and very easy.'), btn('nx', t('Erstes Rätsel spielen', 'Play the first puzzle'))); $('#nx').onclick = () => go('queens-' + after); return; }
     store.set('qs.' + id, null); const d = store.get('queens', {}); d[id] = Math.min(d[id] || 1e9, Math.max(1, secs)); store.set('queens', d); say(t('Geschafft', 'Well done'));
-    done('good', t(`Gelöst in ${fmt(Math.max(1, secs))}`, `Solved in ${fmt(Math.max(1, secs))}`), `${t('Bestzeit', 'Best time')}: ${fmt(d[id])}`, btn('list', t('Übersicht', 'Overview'), 'alt') + (all[id + 1] ? btn('nx', t('Nächstes', 'Next')) : '')); $('#list').onclick = () => go('logic'); if (all[id + 1]) $('#nx').onclick = () => go('queens-' + (id + 1));
+    done('good', t(`Gelöst in ${fmt(Math.max(1, secs))}`, `Solved in ${fmt(Math.max(1, secs))}`), `${t('Bestzeit', 'Best time')}: ${fmt(d[id])}`, btn('list', t('Übersicht', 'Overview'), 'alt') + (after >= 0 ? btn('nx', t('Nächstes', 'Next')) : '')); $('#list').onclick = () => go('logic'); if (after >= 0) $('#nx').onclick = () => go('queens-' + after);
+  };
+  /** Tippen: Dame, Kreuz, leer. Auf gesperrten Feldern erklärt das Brett, warum es nicht geht. */
+  const tap = i => {
+    if (guide && !GUIDE[step].tap?.includes(i)) { if (GUIDE[step].tap) { el.children[GUIDE[step].tap[0]].animate([{ transform: 'none' }, { transform: 'scale(.9)' }, { transform: 'none' }], { duration: 220 }); } return; }
+    const q = cells[i] ? undefined : Q.blocker(p, cells, i);
+    if (q !== undefined) { const r = Q.reason(p, q, i); tip = null; say(r.text); show(r.mark, [i, q]); sound('no'); el.children[i].animate([0, -4, 4, -2, 0].map(x => ({ transform: `translateX(${x}px)` })), { duration: 240 }); return; }
+    push(); cells[i] = guide ? 2 : [2, 0, 1][cells[i]]; if (cells[i] === 2) sound('queen'); if (!guide) idle(); check(); if (guide && !over) turn();
+  };
+  const GUIDE = [
+    { text: RULES()[0], sub: t('Diese Farbe hat nur ein Feld. Tippe darauf.', 'This colour has only one square. Tap it.'), mark: [7], tap: [7] },
+    { text: t('Die Punkte zeigen, wo keine Dame mehr hin darf.', 'The dots show where no other queen can go.'), sub: t('Nicht in dieselbe Zeile oder Spalte und nicht direkt daneben.', 'Not in the same row or column, and not right next to it.') },
+    { text: t('Diese Farbe hat jetzt nur noch ein freies Feld.', 'This colour now has only one free square.'), sub: t('Da muss die Dame hin.', 'The queen has to go there.'), mark: [10, 11, 14, 15], tap: [14] },
+    { text: t('Hier ist es genauso. Wo passt die Dame?', 'Same thing here. Where does the queen fit?'), mark: [4, 8, 9, 12, 13], tap: [8] },
+    { text: t('Eine Farbe fehlt noch. Setze die letzte Dame.', 'One colour is left. Place the last queen.'), tap: [1] },
+  ];
+  const turn = first => {
+    if (!first) step++; const g = GUIDE[step]; say(`${g.text}${g.sub ? `<p class="soft">${g.sub}</p>` : ''}`); show(g.mark || [], step < 1 ? g.tap : []);
+    $('#dock').className = 'dock'; $('#dock').innerHTML = g.tap ? '' : btn('nx', t('Verstanden', 'Got it')); if (!g.tap) $('#nx').onclick = () => turn();
   };
   const at = e => { const r = el.getBoundingClientRect(), x = Math.floor((e.clientX - r.left) / r.width * n), y = Math.floor((e.clientY - r.top) / r.height * n); return x < 0 || y < 0 || x >= n || y >= n ? -1 : y * n + x; };
   el.onpointerdown = e => { if (over) return; drag = { i: at(e), on: false }; try { el.setPointerCapture(e.pointerId); } catch { /* Zeiger schon weg */ } };
-  el.onpointermove = e => { if (!drag) return; const i = at(e); if (i < 0 || (!drag.on && i === drag.i)) return; if (!drag.on) { drag.on = true; push(); if (!cells[drag.i]) cells[drag.i] = 1; } if (!cells[i]) cells[i] = 1; draw(); };
-  el.onpointerup = e => { const d = drag; drag = null; if (!d) return; if (!d.on && at(e) === d.i && d.i >= 0) { push(); cells[d.i] = (cells[d.i] + 1) % 3; if (cells[d.i] === 2) sound('move'); } check(); };
+  el.onpointermove = e => { if (!drag || guide) return; const i = at(e); if (i < 0 || (!drag.on && i === drag.i)) return; if (!drag.on) { drag.on = true; push(); if (!cells[drag.i]) cells[drag.i] = 1; } if (!cells[i]) cells[i] = 1; draw(); };
+  el.onpointerup = e => { const d = drag; drag = null; if (!d || over) return; if (d.on) check(); else if (at(e) === d.i && d.i >= 0) tap(d.i); };
   el.onpointercancel = () => { drag = null; };
   el.addEventListener('touchend', e => { if (e.cancelable) e.preventDefault(); }, { passive: false });
-  $('#undo').onclick = () => { if (hist.length) { cells = hist.pop(); hintAt = -1; check(); } };
-  $('#clear').onclick = () => { push(); cells = Array(n * n).fill(0); say(rule); check(); };
+  if (guide) { turn(true); return; }
+  $('#undo').onclick = () => { if (hist.length) { cells = hist.pop(); tip = null; mark = []; ring = []; idle(); check(); } };
+  $('#clear').onclick = () => { push(); cells = Array(n * n).fill(0); idle(); check(); };
+  $('#rules').onclick = () => { const d = sheet(`<h2>${t('Regeln', 'Rules')}</h2><ol class="rules">${RULES().map(x => `<li>${x}</li>`).join('')}</ol><p class="soft">${t('Einmal tippen setzt eine Dame, noch einmal ein Kreuz. Wischen setzt viele Kreuze.', 'Tap once for a queen, again for a cross. Swipe to cross out many.')}</p><div class="pair">${btn('guide', t('Anleitung', 'Guide'), 'alt')}${btn('shut', t('Fertig', 'Done'))}</div>`); d.querySelector('#shut').onclick = () => d.close(); d.querySelector('#guide').onclick = () => { d.close(); go('queens-start'); }; };
+  /** Der erste Druck erklärt den nächsten Schritt, der zweite führt ihn aus. */
   $('#hint').onclick = () => {
-    const good = i => p.sol[i / n | 0] === i % n, wrong = cells.findIndex((v, i) => v === 2 && !good(i));
-    if (wrong >= 0) { hintAt = wrong; say(t('Die markierte Dame steht falsch.', 'The marked queen is in the wrong place.')); draw(); return; }
-    const free = p.sol.map((c, r) => r * n + c).filter(i => cells[i] !== 2); push(); hintAt = free[0]; cells[hintAt] = 2; say(t('Hier gehört eine Dame hin.', 'A queen belongs here.')); check();
+    if (over) return; if (!tip) { tip = Q.next(p, cells); say(`${tip.text}<p class="soft">${t('Noch einmal auf „Tipp“, dann trage ich es ein.', 'Tap “Hint” again and I will fill it in.')}</p>`); show(tip.mark, tip.queen !== undefined ? [tip.queen] : tip.out || [tip.wrong]); return; }
+    const h = tip; push(); if (h.queen !== undefined) { cells[h.queen] = 2; sound('queen'); } else if (h.out) h.out.forEach(i => { cells[i] = 1; }); else cells[h.wrong] = 0; idle(); check();
   };
-  draw();
+  idle(); draw();
 }
 
 /* ---------- Mehr ---------- */
