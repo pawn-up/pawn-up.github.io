@@ -1,7 +1,7 @@
 import { Chess } from './chess.js';
 import { store, lang, t, esc, $, $$, wait, dayKey, shift, parse, uci } from './util.js';
 import { icon, glyph } from './art.js';
-import { Board } from './board.js';
+import { Board, SHINE } from './board.js';
 import { search, stop } from './engine.js';
 import { BOTS, botOf, choose, coachLevel } from './bots.js';
 import { play as sound, moveSound } from './sound.js';
@@ -9,7 +9,7 @@ import { stage, count } from './motion.js';
 import * as P from './puzzles.js';
 import * as Q from './queens.js';
 import { pack, unpack, merge } from './backup.js';
-import { VAL, chance, evaluate, judge, look, one, report, praise, punish } from './review.js';
+import { VAL, brilliant, chance, evaluate, judge, look, one, report, praise, punish } from './review.js';
 import { advice, flipped, nudge, quiet } from './coach.js';
 
 const app = $('#app'), nav = $('#nav');
@@ -100,10 +100,11 @@ async function daily() {
   const won = () => { done('good', t('Gelöst', 'Solved'), t(`Deine Serie: ${n()} ${n() === 1 ? 'Tag' : 'Tage'}`, `Your streak: ${n()} ${n() === 1 ? 'day' : 'days'}`), btn('ok', t('Fertig', 'Done'))); ok(); };
   const lost = () => { done('', t('Morgen kommt ein neues Rätsel', 'A new puzzle comes tomorrow'), t('Die Lösung steht auf dem Brett.', 'The solution is on the board.'), btn('ok', t('Fertig', 'Done'))); ok(); };
   const pl = player(s.p, {
+    heart: true,
     wrong() { s.hearts--; store.set('daily', s); hearts(); $$('#hearts .ic')[s.hearts]?.classList.add('lost'); if (s.hearts > 0) { ask(t('Das war es nicht. Versuch es noch einmal.', 'That was not it. Try again.'), 'bad'); return; }
       s.state = 'lost'; store.set('daily', s); ask(t('Keine Herzen mehr. So geht es:', 'No hearts left. Here is how:')); $('#hint').hidden = true; pl.reveal().then(() => my === screen && lost()); },
     right() { ask(t('Genau. Und weiter?', 'Exactly. What next?')); },
-    solved() { s.state = 'won'; store.set('daily', s); store.set('days', { ...store.get('days', {}), [s.day]: 1 }); ask(t('Stark gelöst', 'Nicely solved')); won(); },
+    solved() { s.state = 'won'; store.set('daily', s); store.set('days', { ...store.get('days', {}), [s.day]: 1 }); sound('streak', 620); ask(t('Stark gelöst', 'Nicely solved')); won(); },
   });
   ask(goal(s.p)); $('#hint').onclick = () => pl.hint();
   if (s.state) { pl.finish(); s.state === 'won' ? won() : lost(); }
@@ -118,11 +119,11 @@ function player(p, ev) {
     const last = i >= p.line.length - 1; let ok = u === p.line[i];
     if (!ok && last) { const c = new Chess(b.chess.fen()); c.move(parse(u)); ok = c.isCheckmate(); } // jedes Matt am Ende zählt
     if (!ok) {
-      b.locked = true; b.play(u); b.badge(u.slice(2, 4), '#E5484D', '✕'); b.shake(); sound('bad'); ev.wrong(); await wait(520); if (my !== screen || over || b.revealing) return;
+      b.locked = true; b.play(u); b.badge(u.slice(2, 4), '#E5484D', '✕'); b.shake(); sound(ev.heart ? 'heart' : 'bad'); ev.wrong(); await wait(520); if (my !== screen || over || b.revealing) return;
       b.undo(); if (!b.last.length && p.last) { b.last = [p.last.slice(0, 2), p.last.slice(2, 4)]; b.mark(); } b.locked = false; return;
     }
     mv(u); i++; hinted = 0;
-    if (i >= p.line.length) { over = true; b.locked = true; b.badge(u.slice(2, 4), '#3DBE6B', '✓'); sound('good'); ev.solved(used); return; }
+    if (i >= p.line.length) { over = true; b.locked = true; b.badge(u.slice(2, 4), '#3DBE6B', '✓'); sound('good', 110); ev.solved(used); return; }
     b.badge(u.slice(2, 4), '#3DBE6B', '✓'); b.locked = true; ev.right(); await wait(480); if (my !== screen) return;
     mv(p.line[i++]); b.locked = false;
   }
@@ -151,7 +152,7 @@ async function train() {
   const p = await P.next(store.get('rating', 600), store.get('angle', 'mix')); if (my !== screen) return;
   if (p.substitute) toast(t('Dieses Thema braucht Internet. Hier ist ein Matt aus der App.', 'This theme needs internet. Here is a mate from the app.'));
   let diff = null;
-  const rate = won => { if (diff !== null) return; const o = store.get('rating', 600), n = P.newRating(o, p.rating, won); diff = n - o; store.set('hist', [...store.get('hist', []), o].slice(-30)); store.set('rating', n); store.set('best', Math.max(n, store.get('best', 600))); count($('#rate'), o, n); };
+  const rate = won => { if (diff !== null) return; const o = store.get('rating', 600), n = P.newRating(o, p.rating, won); diff = n - o; store.set('hist', [...store.get('hist', []), o].slice(-30)); store.set('rating', n); const top = store.get('best', 600); store.set('best', Math.max(n, top)); if (Math.floor(n / 50) > Math.floor(top / 50)) sound('best', 620); count($('#rate'), o, n); };
   const signed = () => `<span class="${diff >= 0 ? 'good' : 'bad'}">${diff >= 0 ? '+' : '−'}${Math.abs(diff)}</span>`;
   const next = (cls, title, sub) => { done(cls, title, sub, btn('nx', t('Nächste Aufgabe', 'Next puzzle'))); $('#nx').onclick = route; };
   ask(goal(p)); $('#under').innerHTML = `<p class="under soft">${credit(p)}</p>`;
@@ -169,7 +170,7 @@ async function sprint() {
   app.innerHTML = boardPage(top('Sprint', 'puzzles', '<span id="clock">3:00</span>'), ''); $('#under').innerHTML = '<div class="hearts" id="err"></div>';
   let score = 0, bad = 0, over = false; const end = Date.now() + 180000, used = new Set();
   const finish = () => {
-    if (over) return; over = true; clearInterval(iv); sound('end'); const rec = store.get('sprint', 0); store.set('sprint', Math.max(rec, score));
+    if (over) return; over = true; clearInterval(iv); const rec = store.get('sprint', 0); sound(score > rec ? 'best' : 'lesson'); store.set('sprint', Math.max(rec, score));
     app.innerHTML = top('Sprint', 'puzzles') + `<div class="over pad" style="margin:auto 0;text-align:center"><p class="end72" id="total">${score}</p><h2 style="margin-top:12px">${score > rec ? t('Neuer Rekord', 'New record') : t('gelöst', 'solved')}</h2><p class="soft" style="margin-top:6px">${t('Rekord', 'Record')}: ${Math.max(rec, score)}</p></div><div class="foot">${btn('again', t('Noch einmal', 'Again'))}</div>`; $('#again').onclick = route; count($('#total'), 0, score);
   };
   const iv = setInterval(() => { const s = Math.max(0, Math.ceil((end - Date.now()) / 1000)); $('#clock').textContent = `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`; if (!s) finish(); }, 250); cleanup = () => { over = true; clearInterval(iv); };
@@ -210,7 +211,7 @@ async function lesson(arg) {
   function show() {
     $('#pb').style.width = k / l.steps.length * 100 + '%';
     if (k >= l.steps.length) {
-      const d = store.get('lessons', []); if (!d.includes(n)) store.set('lessons', [...d, n]); b.locked = true; sound('end'); ask(t('Lektion geschafft', 'Lesson complete'));
+      const d = store.get('lessons', []); if (!d.includes(n)) store.set('lessons', [...d, n]); b.locked = true; sound('lesson'); ask(t('Lektion geschafft', 'Lesson complete'));
       done('good', esc(t(l.de, l.en)), L[n + 1] ? t('Als Nächstes: ', 'Up next: ') + esc(t(L[n + 1].de, L[n + 1].en)) : t('Das war die letzte Lektion. Jetzt zeig es den Bots.', 'That was the last lesson. Now show the bots.'), btn('path', t('Übersicht', 'Overview'), 'alt') + (L[n + 1] ? btn('nx', t('Weiter', 'Continue')) : '')); $('#path').onclick = () => go('learn'); if (L[n + 1]) $('#nx').onclick = () => go('lesson-' + (n + 1)); return;
     }
     s = l.steps[k]; b.set(s.fen, side(s.fen) === 'b'); ask(esc(t(s.de, s.en))); b.locked = !s.moves.length; dock();
@@ -218,7 +219,7 @@ async function lesson(arg) {
   }
   async function onMove(u) {
     b.locked = true; const m = b.play(u);
-    if (s.moves.includes(u)) { moveSound(m); b.badge(u.slice(2, 4), '#3DBE6B', '✓'); sound('good'); done('good', t('Richtig', 'Correct'), esc(t(s.pd, s.pe)), btn('nx', t('Weiter', 'Continue'))); cont(); return; }
+    if (s.moves.includes(u)) { moveSound(m); b.badge(u.slice(2, 4), '#3DBE6B', '✓'); sound('good', 110); done('good', t('Richtig', 'Correct'), esc(t(s.pd, s.pe)), btn('nx', t('Weiter', 'Continue'))); cont(); return; }
     b.badge(u.slice(2, 4), '#E5484D', '✕'); b.shake(); sound('bad'); const p = punish(b.chess, m), at = k; await wait(p ? 750 : 600); if (my !== screen || at !== k) return;
     if (!p) { $('#hint').textContent = t('Noch nicht. Tipp zeigen?', 'Not yet. Show a hint?'); b.undo(); b.locked = false; return; }
     if (p.u) { moveSound(b.play(p.u)); b.badge(p.u.slice(2, 4), '#E5484D', '✕'); }
@@ -275,14 +276,15 @@ function game() {
   /** Schaut nach jeder Antwort, ob etwas droht oder zu holen ist. */
   async function advise(n) {
     const f = c.inCheck() ? null : flipped(c.fen()); let d = null; if (f) { const l = (await search(f, [], { depth: 8 })).lines[0]; d = l && { mate: l.mate, pv: l.pv.slice(0, 8) }; }
-    if (my !== screen || n !== turnNo || !known) return; note = nudge(c, known, d); step = 0; if (auto() && note && !(note.kind === 'open' && g.said === note.text)) { g.said = note.text; bub(note.text); }
+    if (my !== screen || n !== turnNo || !known) return; note = nudge(c, known, d); step = 0; if (auto() && note && !(note.kind === 'open' && g.said === note.text)) { g.said = note.text; bub(note.text); if (note.kind !== 'open') sound('coach', 260); }
   }
   /** Bei einem Fehler hält der Coach an und bietet an, den Zug zurückzunehmen. true heißt: zurückgenommen. */
   async function warn(before, u) {
     const pre = new Chess(); g.moves.slice(0, -1).forEach(x => pre.move(parse(x))); const a = before || await judge(pre, start, g.moves.slice(0, -1), search), z = await judge(c, start, g.moves, search); if (my !== screen || over) return false;
     const r = look(pre.fen(), u, a, z); g.grades[g.moves.length - 1] = r.loss >= 20 ? 4 : r.loss >= 10 ? 3 : r.loss >= 5 ? 2 : r.loss >= 2 ? 1 : 0; store.set('game', g); if (!auto()) return false;
+    if (r.shine) { b.shine(u.slice(2, 4)); sound('brilliant'); bub(t('Brillant! Dieses Opfer hätte ich nicht kommen sehen.', 'Brilliant! I would not have seen that sacrifice coming.')); await wait(1100); return false; }
     if (r.loss < 10 || !r.text) { if (r.won) bub(t(`Gut gesehen, du hast ${one(r.won)} gewonnen.`, `Well spotted, you won ${one(r.won)}.`)); else if (u === a.pv[0] && ['danger', 'check'].includes(note?.kind)) bub(t('Gut verteidigt.', 'Well defended.')); return false; }
-    b.badge(u.slice(2, 4), '#F2C037', '!'); if (r.hit) b.arrow(r.hit, '#E5484D'); bub(r.text); sound('bad'); $('#turn').textContent = '';
+    b.badge(u.slice(2, 4), '#F2C037', '!'); if (r.hit) b.arrow(r.hit, '#E5484D'); bub(r.text); sound('coach', 220); $('#turn').textContent = '';
     $('#talk').innerHTML = `<div class="pair">${btn('keep', t('So lassen', 'Keep it'), 'alt')}${btn('back', t('Zurücknehmen', 'Take back'))}</div>`;
     const back = await new Promise(ok => { $('#keep').onclick = () => ok(false); $('#back').onclick = () => ok(true); }); if (my !== screen || over) return false; talk(''); b.clearFx(); if (!back) return false;
     c.undo(); g.moves.pop(); g.grades.length = Math.min(g.grades.length, g.moves.length); store.set('game', g); busy = false; view = null; known = null; turnNo++; sync(); bub(t('Such in Ruhe einen besseren Zug.', 'Take your time and look for a better move.')); return true;
@@ -294,9 +296,10 @@ function game() {
     b.clearFx(); b.hint(known.best.slice(0, 2)); if (s === 1) bub(t('Schau dir diese Figur an.', 'Take a look at this piece.')); else { b.arrow(known.best, '#3DBE6B'); bub(t('Das würde ich spielen.', 'This is what I would play.')); }
   }
   async function grade(before, u) {
-    if (!before || !store.get('rate', true) || over) return; let cp; try { const r = await search(start, g.moves, { depth: 9 }); cp = -(r.lines[0]?.cp ?? 0); } catch { return; }
+    if (!before || !store.get('rate', true) || over) return; let cp, l; try { const r = await search(start, g.moves, { depth: 9 }); l = r.lines[0]; cp = -(l?.cp ?? 0); } catch { return; }
     if (my !== screen) return; const cl = v => Math.max(-1200, Math.min(1200, v)), loss = u === before.best ? 0 : Math.max(0, cl(before.cp) - cl(cp)), k = GRADE.findIndex(x => loss <= x[0]), q = GRADE[k]; g.grades[g.moves.length - 1] = k; store.set('game', g); if (view === null) b.badge(u.slice(2, 4), q[3], ['★', '✓', '?!', '?', '??'][k]);
-    const pre = new Chess(); g.moves.slice(0, -1).forEach(x => pre.move(parse(x))); const best = pre.move(parse(before.best)), at = g.moves.length - 1;
+    const pre = new Chess(); g.moves.slice(0, -1).forEach(x => pre.move(parse(x))); if (l && brilliant(pre.fen(), u, before, l)) { b.shine(u.slice(2, 4)); sound('brilliant'); talk(t('Brillanter Zug! Ein Opfer, das sich lohnt.', 'Brilliant move! A sacrifice that pays off.'), SHINE); await wait(900); return; }
+    const best = pre.move(parse(before.best)), at = g.moves.length - 1;
     talk(k < 2 ? t(q[1], q[2]) : `${t(q[1], q[2])}. ${t('Besser war', 'Better was')} <b>${local(best.san)}</b>`, q[3], k > 1);
     if (k > 1) $('#better').onclick = () => { jump(at); b.hint(uci(best).slice(0, 2), uci(best).slice(2, 4)); };
   }
@@ -313,7 +316,7 @@ function game() {
     finish('d', c.isStalemate() ? t('Patt', 'Stalemate') : c.isThreefoldRepetition() ? t('Dreimal dieselbe Stellung', 'Same position three times') : c.isInsufficientMaterial() ? t('Zu wenig Figuren zum Mattsetzen', 'Not enough pieces to give mate') : t('50 Züge ohne Schlagen oder Bauernzug', '50 moves without a capture or pawn move'));
   }
   function finish(r, why) {
-    over = true; lock(); store.set('game', null); if (g.moves.length > 5) store.set('games', [{ id: Date.now(), bot: bot.id, me: g.me, moves: g.moves, r }, ...games()].slice(0, 50)); const rung = coached && r !== 'd' && g.moves.length > 5; if (rung) store.set('coach', Math.max(0, Math.min(BOTS.length - 1, coachLevel() + (r === 'w' ? 1 : -1)))); if (r === 'w' && !coached) store.set('beaten', { ...store.get('beaten', {}), [bot.id]: 1 }); sound(r === 'w' ? 'end' : r === 'l' ? 'bad' : 'move'); info(); talk(why);
+    over = true; lock(); store.set('game', null); if (g.moves.length > 5) store.set('games', [{ id: Date.now(), bot: bot.id, me: g.me, moves: g.moves, r }, ...games()].slice(0, 50)); const rung = coached && r !== 'd' && g.moves.length > 5; if (rung) store.set('coach', Math.max(0, Math.min(BOTS.length - 1, coachLevel() + (r === 'w' ? 1 : -1)))); if (r === 'w' && !coached) store.set('beaten', { ...store.get('beaten', {}), [bot.id]: 1 }); sound({ w: 'win', l: 'lose', d: 'draw' }[r], c.isCheckmate() ? 1150 : 60); info(); talk(why);
     const G = g.grades.filter(x => x != null), nxt = coached ? null : BOTS[BOTS.indexOf(bot) + 1], again = (id, me) => { store.set('game', { bot: id, me, moves: [] }); route(); };
     $('.tools').outerHTML = `<div class="dock"><div class="pair">${btn('other', t('Anderer Bot', 'Other bot'), 'alt')}${btn('re2', t('Revanche', 'Rematch'))}</div></div>`; $('#other').onclick = () => go('bots'); $('#re2').onclick = () => again(bot.id, g.me === 'w' ? 'b' : 'w');
     setTimeout(() => { if (my !== screen) return; const d = sheet(`${pic(bot.id, '')}<h2>${r === 'w' ? t('Gewonnen', 'You won') : r === 'l' ? t('Verloren', 'You lost') : t('Remis', 'Draw')}</h2><p class="soft">${why}${rung ? '. ' + (r === 'w' ? t('Beim nächsten Mal spiele ich etwas stärker.', 'Next time I will play a little stronger.') : t('Beim nächsten Mal spiele ich etwas leichter.', 'Next time I will go a little easier.')) : ''}</p>${G.length ? `<div class="stats"><span><b>${G.filter(x => x < 2).length}</b>${t('gute Züge', 'good moves')}</span><span><b>${G.filter(x => x === 2).length}</b>${t('ungenau', 'inaccurate')}</span><span><b>${G.filter(x => x > 2).length}</b>${t('Fehler', 'mistakes')}</span></div>` : ''}${g.moves.length > 5 ? btn('ana', t('Partie analysieren', 'Review game')) : ''}<div class="pair">${btn('look', t('Partie ansehen', 'View game'), 'alt')}${btn('re', r === 'w' && nxt ? t(`Weiter zu ${nxt.name}`, `Next: ${nxt.name}`) : t('Revanche', 'Rematch'), g.moves.length > 5 ? 'alt' : '')}</div>`); stage.show(d.querySelector('img'), bot.id, { spin: r !== 'w', wide: r === 'w' }); if (r === 'w') stage.fall(); d.addEventListener('close', () => stage.hide()); d.querySelector('#look').onclick = () => d.close(); if (d.querySelector('#ana')) d.querySelector('#ana').onclick = () => { d.close(); go('review'); }; d.querySelector('#re').onclick = () => { d.close(); r === 'w' && nxt ? again(nxt.id, g.me) : again(bot.id, g.me === 'w' ? 'b' : 'w'); }; }, 700);
@@ -328,7 +331,7 @@ function game() {
     q('#flip').onclick = () => { b.flip = !b.flip; d.close(); sync(); }; q('#shut').onclick = () => d.close();
     let sure = false; q('#resign').hidden = over; q('#resign').onclick = () => { if (!sure) { sure = true; q('#resign b').textContent = t('Wirklich aufgeben? Noch einmal tippen', 'Really resign? Tap again'); return; } d.close(); finish('l', t('Du hast aufgegeben', 'You resigned')); };
   };
-  b.flip = g.me === 'b'; sync(); if (!g.moves.length) b.intro(); if (coached) bub(g.moves.length ? t('Weiter geht es.', 'On we go.') : auto() ? t('Ich passe auf und melde mich, wenn etwas wichtig ist.', 'I will keep watch and speak up when something matters.') : t('Tippe unten auf „Coach“, wenn du Hilfe möchtest.', 'Tap “Coach” below when you want help.')); talk(g.moves.length || coached ? '' : `${bot.name}: „${esc(t(bot.hi[0], bot.hi[1]))}“`); reply();
+  b.flip = g.me === 'b'; sync(); if (!g.moves.length) { b.intro(); sound('start', 200); } if (coached) bub(g.moves.length ? t('Weiter geht es.', 'On we go.') : auto() ? t('Ich passe auf und melde mich, wenn etwas wichtig ist.', 'I will keep watch and speak up when something matters.') : t('Tippe unten auf „Coach“, wenn du Hilfe möchtest.', 'Tap “Coach” below when you want help.')); talk(g.moves.length || coached ? '' : `${bot.name}: „${esc(t(bot.hi[0], bot.hi[1]))}“`); reply();
 }
 /** Deutsche Buchstaben für die Figuren: Nf3 wird Sf3. */
 const local = san => lang() === 'de' ? san.replace(/[NBRQK]/g, x => ({ N: 'S', B: 'L', R: 'T', Q: 'D', K: 'K' })[x]) : san;
@@ -366,7 +369,7 @@ async function review(arg) {
     ${tip ? says(tip.text, `<button id="tip">${tipLabel(tip, L)}</button>`) : ''}<div class="foot">${R.keys.length ? btn('go', R.keys.length === 1 ? t('Schlüsselzug ansehen', 'See the key move') : t(`${R.keys.length} Schlüsselzüge ansehen`, `See ${R.keys.length} key moves`)) : btn('re', t('Revanche', 'Rematch'))}</div>`;
     $('#all').onclick = () => replay(0); if (tip) $('#tip').onclick = () => follow(tip); count($('#acc'), 0, R.me); $$('[data-k]').forEach(x => { x.onclick = () => begin(+x.dataset.k); }); if ($('#go')) $('#go').onclick = () => begin(0); else $('#re').onclick = rematch;
   }
-  function mark(x) { return x.bad ? x.big ? [t('Patzer', 'Blunder'), '#E5484D', '??'] : [t('Fehler', 'Mistake'), '#F08A3C', '?'] : [t('Stark', 'Strong'), '#3DBE6B', '★']; }
+  function mark(x) { return x.bad ? x.big ? [t('Patzer', 'Blunder'), '#E5484D', '??'] : [t('Fehler', 'Mistake'), '#F08A3C', '?'] : x.shine ? [t('Brillant', 'Brilliant'), SHINE, '!!'] : [t('Stark', 'Strong'), '#3DBE6B', '★']; }
   function begin(i) { page(''); k = i; show(); }
   /** Zug für Zug durch die Partie, mit dem besseren Zug bei jedem Fehler. */
   function replay(n) {
@@ -388,7 +391,7 @@ async function review(arg) {
     const x = R.keys[k], at = k, [label, color, sign] = mark(x); tries = null; $('#pb').style.width = k / R.keys.length * 100 + '%'; $('#nr').textContent = `${k + 1}/${R.keys.length}`;
     place(x.i); ask(`${x.no}. ${local(x.san)}: ${label}<p class="soft">${x.text}</p>`);
     $('#dock').className = 'dock'; $('#dock').innerHTML = `<div class="pair">${btn('nx', t('Weiter', 'Continue'), x.bad ? 'alt' : '')}${x.bad ? btn('try', t('Selbst versuchen', 'Try it yourself')) : ''}</div>`; $('#nx').onclick = next; if (x.bad) $('#try').onclick = retry;
-    const still = () => here() && at === k && !tries; await wait(450); if (!still()) return; moveSound(b.play(x.u)); b.badge(x.u.slice(2, 4), color, sign);
+    const still = () => here() && at === k && !tries; await wait(450); if (!still()) return; moveSound(b.play(x.u)); if (x.shine) { b.shine(x.u.slice(2, 4)); sound('brilliant', 120); } else b.badge(x.u.slice(2, 4), color, sign);
     if (x.hit) { await wait(650); if (still()) b.arrow(x.hit, '#E5484D'); }
   }
   function next() { k++; show(); }
@@ -411,7 +414,7 @@ async function review(arg) {
     await wait(700); if (!still()) return; place(x.i); b.locked = false;
   }
   function end() {
-    $('#pb').style.width = '100%'; $('#nr').textContent = ''; place(g.moves.length); sound('end'); ask(t('Analyse geschafft', 'Review complete'));
+    $('#pb').style.width = '100%'; $('#nr').textContent = ''; place(g.moves.length); sound('lesson'); ask(t('Analyse geschafft', 'Review complete'));
     done('good', wrong ? t(`${fixed} von ${wrong} ${wrong === 1 ? 'Fehler' : 'Fehlern'} selbst verbessert`, `You fixed ${fixed} of ${wrong} ${wrong === 1 ? 'mistake' : 'mistakes'}`) : t('Kein grober Fehler', 'No big mistakes'), '', btn('ov', t('Übersicht', 'Overview'), 'alt') + btn('re', t('Revanche', 'Rematch'))); $('#ov').onclick = overview; $('#re').onclick = rematch;
   }
 }

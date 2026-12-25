@@ -37,10 +37,25 @@ const inMoves = n => n === 1 ? t('einem Zug', 'one move') : t(`${n} Zügen`, `${
 /** Kurze Matts zählen auch dann, wenn die Partie schon fast entschieden war. */
 const slipMate = (a, z) => z.mate > 0 && z.mate < 3 && !(a.mate < 0) ? 25 : a.mate > 0 && a.mate < 3 && z.cp > -29900 ? 12 : 0;
 
+/** Welche deiner Figuren könnte die Seite am Zug mit Gewinn schlagen? Feld zu Verlust. */
+function loose(c) {
+  const out = {}; for (const r of c.moves({ verbose: true })) {
+    if (!r.captured || r.captured === 'p') continue; c.move(r); const back = c.moves({ verbose: true }).some(x => x.to === r.to); c.undo();
+    out[r.to] = Math.max(out[r.to] || 0, VAL[r.captured] - (back ? VAL[r.piece] ?? 99 : 0));
+  }
+  return out;
+}
+/** Brillant ist ein starker Zug, der eine Figur opfert, obwohl die Partie noch nicht entschieden ist. */
+export function brilliant(before, u, a, z) {
+  const c = new Chess(before); if (c.moves().length < 2) return false; const held = c.get(u.slice(0, 2)), p = before.split(' '); p[1] = p[1] === 'w' ? 'b' : 'w'; p[3] = '-';
+  const m = c.move(parse(u)), win = chance(a.cp) - chance(-z.cp); if (win > 2 || chance(-z.cp) < 55 || chance(a.cp) > 96 && !(a.mate > 0) || c.isGameOver()) return false;
+  let was = {}; try { was = loose(new Chess(p.join(' '))); } catch { /* im Schach: vorher zählt nicht */ }
+  const got = m.captured ? VAL[m.captured] : 0; return Object.entries(loose(c)).some(([s, v]) => v - got >= 2 && (s === m.to ? held.type !== 'p' && !(was[u.slice(0, 2)] >= 2) : !(was[s] >= 2)));
+}
 /** Beurteilt einen einzelnen Zug während der Partie, für den Coach. */
 export function look(before, u, a, z) {
   const c = new Chess(before), m = c.move(parse(u)), loss = u === a.pv[0] ? 0 : Math.max(0, chance(a.cp) - chance(-z.cp), slipMate(a, z));
-  return { loss, won: m.captured && loss < 4 && gain(before, a.pv).net >= 2 ? m.captured : null, ...(loss >= 10 && a.pv[0] ? why(before, c.fen(), m, a, z, '') : {}) };
+  return { loss, shine: brilliant(before, u, a, z), won: m.captured && loss < 4 && gain(before, a.pv).net >= 2 ? m.captured : null, ...(loss >= 10 && a.pv[0] ? why(before, c.fen(), m, a, z, '') : {}) };
 }
 
 /** Wertet die Partie aus Sicht von me aus: Genauigkeit, Verlauf und Schlüsselzüge. */
@@ -52,12 +67,13 @@ export function report(moves, E, me, foe) {
     if (who === me) {
       const k = { i, u, best, loss, san: m.san, no: (i >> 1) + 1 };
       if (loss >= 10 && best) keys.push({ ...k, bad: true, big: loss >= 20, ...why(fen, c.fen(), m, a, z, foe) });
+      else if (brilliant(fen, u, a, z)) keys.push({ ...k, shine: true, text: t('Du hast Material geopfert, und dein Gegner kann es nicht ausnutzen.', 'You sacrificed material and your opponent cannot profit from it.') });
       else if (c.isCheckmate()) keys.push({ ...k, text: t('Schachmatt. Der König findet kein Feld mehr.', 'Checkmate. The king has no square left.') });
       else if (m.captured && slip >= 10 && loss < 4 && gain(fen, a.pv).net >= 2) keys.push({ ...k, text: t(`${foe} hat nicht aufgepasst und du hast dir ${one(m.captured)} geholt.`, `${foe} slipped and you took ${one(m.captured)}.`) });
     }
     slip = loss;
   });
-  const avg = x => x.length ? Math.round(x.reduce((s, v) => s + v, 0) / x.length) : 0, by = (f, n) => keys.filter(f).sort((x, y) => y.loss - x.loss).slice(0, n), bad = by(k => k.bad, 6), good = by(k => !k.bad, 9).sort((x, y) => x.i - y.i).slice(-2);
+  const avg = x => x.length ? Math.round(x.reduce((s, v) => s + v, 0) / x.length) : 0, by = (f, n) => keys.filter(f).sort((x, y) => y.loss - x.loss).slice(0, n), bad = by(k => k.bad, 6), good = by(k => !k.bad, 9).sort((x, y) => !!x.shine - !!y.shine || x.i - y.i).slice(-3);
   return { me: avg(acc[me]), foe: avg(acc[me === 'w' ? 'b' : 'w']), keys: [...bad, ...good].sort((x, y) => x.i - y.i), curve: E.map((e, i) => chance((i % 2 ? 'b' : 'w') === me ? e.cp : -e.cp)) };
 }
 const better = foe => foe ? t(`Danach steht ${foe} klar besser.`, `After this ${foe} is clearly better.`) : t('Danach stehe ich klar besser.', 'After this I am clearly better.');

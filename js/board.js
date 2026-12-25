@@ -2,6 +2,7 @@ import { Chess } from './chess.js';
 import { piece } from './art.js';
 import { t, uci } from './util.js';
 
+export const SHINE = '#1BA7A6';
 const FILES = 'abcdefgh', CALM = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 /** Schachbrett zum Tippen und Ziehen. onMove(uci) entscheidet, was mit einem legalen Zug passiert. */
 export class Board {
@@ -64,6 +65,13 @@ export class Board {
   badge(s, color, sign) {
     this.fx?.remove(); const [x, y] = this.xy(s), d = this.fx = document.createElement('div'); d.className = 'fx'; d.style.cssText = `left:${x * 12.5}%;top:${y * 12.5}%;--c:${color}`; d.innerHTML = `<i></i><b class="${x === 7 ? 'in' : ''} ${y === 0 ? 'low' : ''}">${sign}</b>`; this.el.append(d);
     if (!CALM()) { d.firstChild.animate([{ transform: 'scale(.4)', opacity: .75 }, { transform: 'scale(2.1)', opacity: 0 }], { duration: 520, easing: 'ease-out', fill: 'forwards' }); d.lastChild.animate([{ transform: 'scale(0)' }, { transform: 'scale(1.25)', offset: .6 }, { transform: 'scale(1)' }], { duration: 300, delay: 90, easing: 'ease-out', fill: 'backwards' }); } else d.firstChild.remove();
+  }
+  /** Brillanter Zug: Licht läuft über das Feld, Funken fliegen heraus. */
+  shine(s) {
+    this.badge(s, SHINE, '!!'); if (CALM()) return; const [x, y] = this.xy(s), d = document.createElement('div'); d.className = 'spark'; d.style.cssText = `left:${x * 12.5}%;top:${y * 12.5}%`; d.innerHTML = '<u></u>' + '<i></i>'.repeat(12); this.el.append(d);
+    d.firstChild.animate([{ transform: 'translateX(-120%) skewX(-18deg)' }, { transform: 'translateX(260%) skewX(-18deg)' }], { duration: 620, delay: 120, easing: 'ease-in-out', fill: 'both' });
+    [...d.children].slice(1).forEach((e, i) => { const a = i / 12 * 6.283, r = i % 2 ? 150 : 105; e.animate([{ transform: 'translate(-50%,-50%) scale(0)', opacity: 1 }, { transform: `translate(calc(-50% + ${Math.cos(a) * r}px * .4), calc(-50% + ${Math.sin(a) * r}px * .4)) scale(1)`, opacity: 1, offset: .55 }, { transform: `translate(calc(-50% + ${Math.cos(a) * r}px * .55), calc(-50% + ${Math.sin(a) * r}px * .55)) scale(0)`, opacity: 0 }], { duration: 780, delay: 60 + i * 14, easing: 'cubic-bezier(.15,.7,.3,1)', fill: 'both' }); });
+    this.svg(s)?.animate([{ transform: 'none' }, { transform: 'translateY(-16%) scale(1.22)', offset: .4 }, { transform: 'none' }], { duration: 640, easing: 'ease-in-out' }); setTimeout(() => d.remove(), 1100);
   }
   shake() { if (!CALM()) this.el.animate([0, -7, 6, -4, 2, 0].map(x => ({ transform: `translateX(${x}px)` })), { duration: 340 }); }
   paint(e, k) { e.dataset.k = k; e.innerHTML = piece(k[1], k[0] === 'w'); }
