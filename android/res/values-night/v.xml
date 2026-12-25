@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="win">#2A1A3A</color>
+    <color name="win">#000000</color>
     <style name="T" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/win</item>
         <item name="android:statusBarColor">@color/bg</item>

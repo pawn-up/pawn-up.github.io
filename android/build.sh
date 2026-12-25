@@ -4,7 +4,7 @@
 # KEYSTORE und KEYPASS = Signaturschlüssel (nie einchecken!).
 set -e
 cd "$(dirname "$0")"; B=build; rm -rf $B; mkdir -p $B/gen $B/cls $B/assets/www
-(cd .. && cp -r index.html style.css icon.svg js data engine fonts LICENSE android/$B/assets/www/)
+(cd .. && cp -r index.html style.css img js data engine fonts LICENSE android/$B/assets/www/)
 aapt package -f -m -J $B/gen -M AndroidManifest.xml -S res -A $B/assets -I "$RES_JAR" -F $B/a.apk
 javac -nowarn --release 8 -cp "$ANDROID_JAR" -d $B/cls $(find src $B/gen -name '*.java') 2>&1 | grep -v -i 'warning\|Picked up\|^Note' || true
 dalvik-exchange --dex --min-sdk-version=24 --output=$B/classes.dex $B/cls
