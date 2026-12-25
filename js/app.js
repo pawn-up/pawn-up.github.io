@@ -22,6 +22,7 @@ const IOS = /iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === '
 const go = h => { location.hash = h; };
 const pic = (n, cls = 'th') => `<img class="${cls}" src="img/${n === 'coach' ? 'gold' : n}.webp" alt="">`;
 const toast = s => { const e = $('#toast'); e.textContent = s; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), 2600); };
+const centre = (box, e) => { box.scrollLeft = e.offsetLeft - box.offsetLeft - box.clientWidth / 2 + 30; box.scrollTop = e.offsetTop - box.offsetTop - box.clientHeight / 2 + 17; };
 const top = (title, back, right = '') => `<header class="top"><a class="icb" href="#${back}" aria-label="${t('Zurück', 'Back')}">${icon('back')}</a><h1>${esc(title)}</h1><span class="end">${right}</span></header>`;
 const big = (title, right = '') => `<header class="big"><h1>${title}</h1>${right}</header>`;
 const btn = (id, label, cls = '') => `<button class="btn ${cls}" id="${id}">${label}</button>`;
@@ -72,7 +73,7 @@ async function home() {
   app.innerHTML = big(t('Heute', 'Today'), flame()) + `<button class="hero" data-go="daily">${pic(face, '')}<span><h2>${t('Rätsel<br>des Tages', 'Puzzle of<br>the day')}</h2><span class="soft" id="goal">${today?.state === 'won' ? t('Heute gelöst. Morgen kommt ein neues.', 'Solved. A new one comes tomorrow.') : today?.state ? t('Morgen kommt ein neues.', 'A new one comes tomorrow.') : today ? goal(today.p) : '&nbsp;'}</span><span class="btn">${today?.state ? t('Ansehen', 'View') : t('Lösen', 'Solve')}</span></span></button>
   <div class="list">${g ? row('game', pic(botOf(g.bot).id), t(`Partie gegen ${botOf(g.bot).name}`, `Game against ${botOf(g.bot).name}`), t('Weiterspielen, Zug ', 'Continue, move ') + ((g.moves.length >> 1) + 1)) : last && !last.seen ? row('review-' + last.id, pic(last.bot), t('Letzte Partie analysieren', 'Review your last game'), t(`Gegen ${botOf(last.bot).name}`, `Against ${botOf(last.bot).name}`)) : last ? row('games', pic(last.bot), t('Letzte Partien', 'Recent games'), t('Ansehen und analysieren', 'View and review')) : ''}
   ${nx < 0 ? '' : row('lesson-' + nx, `<span class="th g">${glyph(L[nx].type)}</span>`, t('Nächste Lektion', 'Next lesson'), esc(t(L[nx].de, L[nx].en)))}
-  ${row('train', `<span class="th g">${glyph('n')}</span>`, t('Taktik üben', 'Train tactics'), `${t('Deine Wertung', 'Your rating')}: ${r}`)}
+  ${row('train', `<span class="th g">${glyph('n')}</span>`, t('Taktik üben', 'Train tactics'), `${t('Deine Taktik-Wertung', 'Your tactics rating')}: ${r}`)}
   ${row('logic', `<span class="th g">${glyph('q')}</span>`, t('Damen-Rätsel', 'Queens puzzle'), t(`${qs} von 150 gelöst`, `${qs} of 150 solved`))}</div>
   <div class="foot">${btn('play', t('Spielen', 'Play'))}</div>`;
   $('#play').onclick = () => go('bots'); links(); stage.show($('.hero img'), face);
@@ -90,7 +91,7 @@ async function dailyPuzzle() {
   const cur = store.get('daily', null); if (cur && cur.day === k) return cur;
   const v = { day: k, p, hearts: 5, state: '' }; store.set('daily', v); return v;
 }
-const credit = p => p.lichess ? `<a href="https://lichess.org/training/${encodeURIComponent(p.id)}">${t('Aufgabe von Lichess', 'Puzzle from Lichess')}</a>, ${p.rating}` : `${t('Aufgabe aus der App, etwa', 'Puzzle from the app, about')} ${p.rating}`;
+const credit = p => p.lichess ? `<a href="https://lichess.org/training/${encodeURIComponent(p.id)}">${t('Aufgabe von Lichess', 'Puzzle from Lichess')}</a>, ${t('Schwierigkeit', 'difficulty')} ${p.rating}` : `${t('Aufgabe aus der App, Schwierigkeit etwa', 'Puzzle from the app, difficulty about')} ${p.rating}`;
 const dockTools = second => `<div class="pair">${btn('hint', t('Tipp', 'Hint'), 'alt')}${second || ''}</div>`;
 async function daily() {
   const my = screen;
@@ -263,7 +264,7 @@ function game() {
     const cap = (el, who) => { const foe = who === 'w' ? 'b' : 'w', d = val[who] - val[foe]; $(el).innerHTML = lost[foe].sort((x, y) => VAL[x] - VAL[y]).map(x => `<span class="${foe}">${glyph(x)}</span>`).join('') + (d > 0 ? `<span class="n">+${d}</span>` : ''); };
     cap('#capM', g.me); if (!coached) cap('#capB', g.me === 'w' ? 'b' : 'w');
     $('#mv').innerHTML = h.length ? h.map((m, i) => `${i % 2 ? '' : `<span>${(i >> 1) + 1}.</span>`}<button data-i="${i + 1}" ${at === i + 1 ? 'aria-current="true"' : ''}>${local(m.san)}</button>`).join('') : `<span>${t('Noch keine Züge', 'No moves yet')}</span>`;
-    const cur = $('#mv [aria-current]'); if (cur) $('#mv').scrollLeft = cur.offsetLeft - $('#mv').offsetLeft - $('#mv').clientWidth / 2 + 30;
+    const cur = $('#mv [aria-current]'); if (cur) centre($('#mv'), cur);
     $$('[data-i]').forEach(x => { x.onclick = () => jump(+x.dataset.i); });
     $('#turn').textContent = over ? '' : view !== null ? t('Rückblick', 'Review') : mine() ? c.inCheck() ? t('Schach! Du bist dran', 'Check! Your turn') : t('Du bist dran', 'Your turn') : bot.name + t(' denkt nach', ' is thinking');
     $('#undo').disabled = over || busy || !h.some(m => m.color === g.me); $('#hint').disabled = over || !mine(); $('#prev').disabled = !at; $('#fwd').disabled = view === null;
@@ -383,7 +384,7 @@ async function review(arg) {
       const x = R.keys.find(q => q.i === n - 1), v = Math.round(R.curve[n]);
       if (x) { b.badge(x.u.slice(2, 4), mark(x)[1], mark(x)[2]); if (x.bad) b.arrow(x.best, '#3DBE6B'); }
       ask(n ? `${(n + 1) >> 1}. ${local(sans[n - 1])}${x ? ': ' + mark(x)[0] : ''}<p class="soft">${x ? x.text : t(`Deine Gewinnchance: ${v} %`, `Your winning chance: ${v} %`)}</p>` : t('Tippe auf „Vor“, um die Partie abzuspielen.', 'Tap “Forward” to play through the game.'));
-      $$('#mv [data-i]').forEach(q => q.toggleAttribute('aria-current', +q.dataset.i === n)); const cur = $('#mv [aria-current]'); if (cur) { cur.setAttribute('aria-current', 'true'); $('#mv').scrollLeft = cur.offsetLeft - $('#mv').offsetLeft - $('#mv').clientWidth / 2 + 30; } else $('#mv').scrollLeft = 0;
+      $$('#mv [data-i]').forEach(q => q.toggleAttribute('aria-current', +q.dataset.i === n)); const cur = $('#mv [aria-current]'); if (cur) { cur.setAttribute('aria-current', 'true'); centre($('#mv'), cur); } else $('#mv').scrollLeft = 0;
       $('#first').disabled = $('#prev').disabled = !n; $('#fwd').disabled = n === N;
     };
     $$('#mv [data-i]').forEach(q => { q.onclick = () => to(+q.dataset.i); }); $('#first').onclick = () => to(0); $('#prev').onclick = () => to(n - 1); $('#fwd').onclick = () => to(n + 1); $('#ov2').onclick = overview; to(0);
@@ -503,8 +504,10 @@ function settings() {
   const seg = (k, d, o) => `<div class="seg">${o.map(x => `<button data-k="${k}" data-v="${x[0]}" aria-pressed="${String(store.get(k, d)) === String(x[0])}">${x[1]}</button>`).join('')}</div>`, auto = ['auto', t('Automatisch', 'Automatic')], onoff = [[true, t('An', 'On')], [false, t('Aus', 'Off')]];
   app.innerHTML = big(t('Mehr', 'More')) + `<div class="set"><h3>${t('Sprache', 'Language')}</h3>${seg('lang', 'auto', [auto, ['de', 'Deutsch'], ['en', 'English']])}</div><div class="set"><h3>${t('Design', 'Appearance')}</h3>${seg('theme', 'auto', [auto, ['light', t('Hell', 'Light')], ['dark', t('Dunkel', 'Dark')]])}</div><div class="set"><h3>${t('Brett', 'Board')}</h3>${seg('board', 'wood', [['wood', t('Holz', 'Wood')], ['green', t('Grün', 'Green')], ['blue', t('Blau', 'Blue')], ['grey', t('Grau', 'Grey')]])}</div><div class="set"><h3>${t('Töne', 'Sounds')}</h3>${seg('sound', true, onoff)}</div><div class="set"><h3>${t('Vibration', 'Vibration')}</h3>${seg('vib', true, onoff)}</div>
   <div class="set"><h3>${t('Fortschritt', 'Progress')}</h3><p class="soft">${t('Speichere deinen Fortschritt als Datei. Damit kannst du ihn auf ein anderes Gerät mitnehmen. Beim Laden wird beides zusammengeführt.', 'Save your progress as a file to take it to another device. Loading combines both.')}</p><div class="pair">${btn('load', t('Laden', 'Load'), 'alt')}${btn('save', t('Speichern', 'Save'))}</div><input type="file" id="file" accept=".json,application/json" hidden></div>
-  ${SHELL ? '' : `<div class="set"><h3>Android</h3><a class="btn" id="apk" href="${APK}" download>${icon('down')}${t('Android-App laden', 'Get the Android app')}</a></div>`}
+  ${SHELL ? '' : `<div class="set"><h3>${t('Ohne Internet', 'Offline')}</h3><p class="soft" id="off">${t('Pawn Up wird gerade auf dieses Gerät geladen …', 'Pawn Up is being saved to this device …')}</p>${IOS && !navigator.standalone ? `<p>${t('Tippe in Safari auf „Teilen“ und dann auf „Zum Home-Bildschirm“. Öffne Pawn Up danach einmal mit Internet über das neue Symbol.', 'In Safari, tap Share, then "Add to Home Screen". Then open Pawn Up once from the new icon while you are online.')}</p>` : ''}</div>`}
+  ${SHELL || IOS ? '' : `<div class="set"><h3>Android</h3><a class="btn" id="apk" href="${APK}" download>${icon('down')}${t('Android-App laden', 'Get the Android app')}</a></div>`}
   <div class="set prose" style="padding-bottom:28px"><h3>${t('Über Pawn Up', 'About Pawn Up')}</h3><p>${t('Kostenlos, ohne Konto und ohne Werbung. Dein Fortschritt bleibt auf diesem Gerät.', 'Free, no account and no ads. Your progress stays on this device.')}</p><p>${t('Die Elo-Zahlen der Bots sind geschätzt. Sie beruhen auf Partien der Bots untereinander und gegen Stockfish mit begrenzter Stärke.', 'The bots\' Elo numbers are estimates, based on games between the bots and against Stockfish at limited strength.')}</p><p>${t('Aufgaben kommen mit Internet von', 'With internet, puzzles come from')} <a href="https://database.lichess.org/">Lichess</a> (CC0). ${t('Die Bots nutzen', 'The bots use')} <a href="https://github.com/nmrugg/stockfish.js">Stockfish</a> (GPLv3). ${t('Figuren auf dem Brett: Colin M. L. Burnett (GPL).', 'Board pieces: Colin M. L. Burnett (GPL).')}</p><p>${t('Freie Software unter der GPLv3.', 'Free software under the GPLv3.')} <a href="https://github.com/pawn-up/pawn-up.github.io">${t('Quellcode', 'Source code')}</a></p><p class="soft">${t('Nicht mit chess.com oder Lichess verbunden.', 'Not affiliated with chess.com or Lichess.')}</p></div>`;
+  if (!SHELL) offline.then(ok => { const e = $('#off'); if (e) e.textContent = ok ? t('Bereit. Pawn Up läuft jetzt auch ohne Internet.', 'Ready. Pawn Up now works without internet too.') : t('Dieser Browser kann Pawn Up nicht für unterwegs speichern.', 'This browser cannot save Pawn Up for offline use.'); });
   const load = text => { try { merge(unpack(text)); } catch { toast(t('Das ist keine Sicherung von Pawn Up', 'This is not a Pawn Up backup')); return; } toast(t('Fortschritt geladen', 'Progress loaded')); };
   // In der App übernimmt das Gerät das Speichern und Öffnen, im Browser ein Download und das Dateifeld.
   window.pawnup = { saved: ok => toast(ok ? t('Fortschritt gespeichert', 'Progress saved') : t('Nicht gespeichert', 'Not saved')), loaded: load };
@@ -526,6 +529,8 @@ function theme() {
 { // Siege aus Version 1.0 behalten
   const old = { kruemel: 'cork', hoppel: 'chalk', zack: 'pine', klotz: 'walnut', magnolia: 'copper', basalt: 'jade', onyx: 'onyx', stockfish: 'titan' }, b = store.get('beaten', {}); if (Object.keys(b).some(k => k !== 'onyx' && old[k])) store.set('beaten', Object.fromEntries(Object.keys(b).map(k => [old[k] || k, 1])));
 }
+/** Wird wahr, sobald alle Dateien auf dem Gerät liegen. */
+const offline = !SHELL && 'serviceWorker' in navigator ? navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => true, () => false) : Promise.resolve(false);
+if (!store.get('offline', false)) offline.then(ok => { if (ok) { store.set('offline', true); toast(t('Pawn Up läuft jetzt auch ohne Internet', 'Pawn Up now works offline too')); } });
 light.addEventListener('change', theme); addEventListener('hashchange', route); theme(); route();
 if (IOS) navigator.storage?.persist?.().catch(() => {}); // Safari räumt Daten sonst eher weg
-if ('serviceWorker' in navigator && !SHELL) navigator.serviceWorker.register('sw.js').catch(() => {});

@@ -6,9 +6,10 @@ on:
     paths: ['ios/**', 'js/**', 'style.css', 'index.html', '.github/workflows/ios.yml']
 permissions:
   contents: read
+concurrency: { group: ios-${{ github.ref }}, cancel-in-progress: true }
 jobs:
   ipa:
-    runs-on: macos-26
+    runs-on: macos-latest
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
