@@ -1,6 +1,6 @@
 // Sucht nach neuen Versionen der installierten App. Die Website braucht das nicht, sie ist immer aktuell.
 import { store, t } from './util.js';
-export const VERSION = '1.6';
+export const VERSION = '1.7';
 const BASE = 'https://pawn-up.github.io/';
 export const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
 /** Liefert die neuere Version, null wenn alles aktuell ist, und wirft ohne Internet. */

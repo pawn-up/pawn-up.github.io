@@ -2,7 +2,7 @@ name: iPhone-App
 on:
   workflow_dispatch:
   push:
-    branches: [ios, update]
+    branches: [ios, update, konto]
     paths: ['ios/**', 'js/**', 'style.css', 'index.html', '.github/workflows/ios.yml']
 permissions:
   contents: write # legt die IPA im Zweig ab, damit Feather sie ohne Anmeldung laden kann

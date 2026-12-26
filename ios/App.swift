@@ -1,3 +1,4 @@
+import AuthenticationServices
 import UIKit
 import UniformTypeIdentifiers
 import WebKit
@@ -37,14 +38,14 @@ final class Files: NSObject, WKURLSchemeHandler {
 }
 
 /// Zeigt die mitgelieferte Web-App. Nur Lichess-Aufgaben kommen aus dem Internet.
-final class MainController: UIViewController, WKNavigationDelegate, WKScriptMessageHandler, UIDocumentPickerDelegate {
+final class MainController: UIViewController, WKNavigationDelegate, WKScriptMessageHandler, UIDocumentPickerDelegate, ASWebAuthenticationPresentationContextProviding {
     static let start = URL(string: "pawnup://app/index.html")!
     static let maxBackup = 1_000_000
     /// Dieselben Funktionen, die in der APK Android bereitstellt. navigator.vibrate gibt es auf iOS sonst nicht.
     static let bridge = """
     (() => {
       const post = (k, v) => webkit.messageHandlers.app.postMessage([k, v]);
-      window.iOSApp = { save: (name, text) => post('save', [name, text]), open: () => post('open', 0), bars: light => post('bars', light) };
+      window.iOSApp = { save: (name, text) => post('save', [name, text]), open: () => post('open', 0), bars: light => post('bars', light), login: url => post('login', url) };
       navigator.vibrate = p => { post('vibrate', [].concat(p)); return true; };
       try { navigator.audioSession.type = 'ambient'; } catch { /* älteres iOS */ }
     })();
@@ -52,6 +53,7 @@ final class MainController: UIViewController, WKNavigationDelegate, WKScriptMess
     private var web: WKWebView!
     private var light = false
     private var saving = false
+    private var login: ASWebAuthenticationSession?
     private let tapLight = UIImpactFeedbackGenerator(style: .light), tapFirm = UIImpactFeedbackGenerator(style: .medium)
 
     override var preferredStatusBarStyle: UIStatusBarStyle { light ? .darkContent : .lightContent }
@@ -104,10 +106,24 @@ final class MainController: UIViewController, WKNavigationDelegate, WKScriptMess
             view.backgroundColor = c
             web.backgroundColor = c
             setNeedsStatusBarAppearanceUpdate()
+        case "login": if let s = m[1] as? String, let url = URL(string: s), url.scheme == "https" { signIn(url) }
         case "vibrate": vibrate(m[1] as? [Double] ?? [])
         default: break
         }
     }
+
+    /// Anmeldung im Systembrowser-Fenster. Google erlaubt sie in einer eingebetteten Ansicht nicht.
+    private func signIn(_ url: URL) {
+        let s = ASWebAuthenticationSession(url: url, callbackURLScheme: "de.pawnup.app") { [weak self] back, _ in
+            self?.login = nil
+            self?.web.callAsyncJavaScript("window.pawnupLogin && pawnupLogin(url)", arguments: ["url": back?.absoluteString ?? "de.pawnup.app://login?error=cancelled"], in: nil, in: .page)
+        }
+        s.presentationContextProvider = self
+        login = s
+        s.start()
+    }
+
+    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor { view.window ?? ASPresentationAnchor() }
 
     /// Muster wie bei navigator.vibrate: abwechselnd Dauer und Pause in Millisekunden.
     private func vibrate(_ pattern: [Double]) {

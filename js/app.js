@@ -11,6 +11,7 @@ import * as P from './puzzles.js';
 import * as Q from './queens.js';
 import { pack, unpack, merge } from './backup.js';
 import { VAL, brilliant, chance, evaluate, judge, look, one, report, praise, punish } from './review.js';
+import * as A from './account.js';
 import { advice, flipped, nudge, quiet } from './coach.js';
 
 const app = $('#app'), nav = $('#nav');
@@ -40,8 +41,55 @@ function sheet(html) {
   d.onclick = e => { if (e.target === d) d.close(); }; d.onclose = () => d.remove(); d.tabIndex = -1; d.showModal(); d.focus(); return d;
 }
 
+/* ---------- Konto ---------- */
+const GOOGLE = '<svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.700 1.200 9.200 3.600l6.900-6.900C35.900 2.400 30.500 0 24 0 14.600 0 6.500 5.400 2.600 13.200l8 6.200C12.400 13.700 17.700 9.500 24 9.500z"/><path fill="#4285F4" d="M47 24.500c0-1.600-.1-3.100-.4-4.500H24v9h12.900c-.6 3-2.300 5.500-4.800 7.200l7.700 6C44.400 38 47 31.800 47 24.500z"/><path fill="#FBBC05" d="M10.500 28.600a14.500 14.500 0 010-9.200l-8-6.200a24 24 0 000 21.600l8-6.200z"/><path fill="#34A853" d="M24 48c6.500 0 11.900-2.100 15.900-5.800l-7.700-6c-2.200 1.500-4.900 2.300-8.200 2.300-6.300 0-11.600-4.200-13.500-9.900l-8 6.200C6.500 42.600 14.600 48 24 48z"/></svg>';
+const oops = e => ({ offline: t('Keine Verbindung. Prüfe dein Internet.', 'No connection. Check your internet.'), rate: t('Zu viele Versuche. Warte bitte ein paar Minuten.', 'Too many attempts. Please wait a few minutes.'), code: t('Der Code stimmt nicht oder ist abgelaufen.', 'That code is wrong or has expired.'), email: t('Diese E-Mail-Adresse funktioniert nicht.', 'That email address does not work.') })[A.kind(e)] || t('Das hat nicht geklappt. Versuch es später noch einmal.', 'That did not work. Please try again later.');
+const syncText = () => { const at = store.get('synced', 0); return A.state.sync === 'busy' ? t('Wird abgeglichen …', 'Syncing …') : A.state.sync === 'offline' ? t('Ohne Internet. Wird später abgeglichen.', 'Offline. Will sync later.') : A.state.sync === 'error' ? t('Der Abgleich hat gerade nicht geklappt.', 'Syncing did not work just now.') : at ? t('Zuletzt abgeglichen: ', 'Last synced: ') + new Date(at).toLocaleString(lang() === 'de' ? 'de-DE' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : t('Noch nicht abgeglichen', 'Not synced yet'); };
+async function entered() { store.set('acchint', true); toast(t('Angemeldet', 'Signed in')); if (location.hash === '#account') draw(); await A.sync(); }
+function account() {
+  const my = screen, s = A.session(); if (!A.enabled) return go('settings'); store.set('acchint', true);
+  if (s) {
+    app.innerHTML = top(t('Konto', 'Account'), 'settings') + `<div class="acct"><span class="who">${icon('user')}</span><h2>${esc(s.email || t('Angemeldet', 'Signed in'))}</h2><p class="soft" id="syn" aria-live="polite">${syncText()}</p></div>
+    <div class="set">${btn('now', t('Jetzt abgleichen', 'Sync now'))}${btn('bye', t('Abmelden', 'Sign out'), 'alt')}<button class="link bad" id="del">${t('Konto löschen', 'Delete account')}</button><a class="link soft" href="#privacy">${t('Datenschutz', 'Privacy')}</a></div>`;
+    A.state.listen = () => { if (my !== screen) return; if (A.state.sync === 'out') return draw(); $('#syn').textContent = syncText(); $('#now').disabled = A.state.sync === 'busy'; };
+    $('#now').onclick = () => A.sync();
+    $('#bye').onclick = () => {
+      const d = sheet(`<h2>${t('Abmelden?', 'Sign out?')}</h2><p class="soft">${t('Dein Fortschritt bleibt im Konto gespeichert.', 'Your progress stays saved in your account.')}</p>${btn('b1', t('Abmelden', 'Sign out'))}${btn('b2', t('Abmelden und Gerät leeren', 'Sign out and clear this device'), 'alt')}`);
+      const bye = async wipe => { $$('.btn', d).forEach(b => { b.disabled = true; }); const ok = await A.signOut(wipe); d.close(); if (!ok) return toast(t('Nicht geleert, weil der Abgleich nicht geklappt hat', 'Not cleared because syncing failed')); toast(t('Abgemeldet', 'Signed out')); if (my === screen) draw(); };
+      $('#b1').onclick = () => bye(false); $('#b2').onclick = () => bye(true);
+    };
+    $('#del').onclick = () => {
+      const d = sheet(`<h2>${t('Konto endgültig löschen?', 'Delete account for good?')}</h2><p class="soft">${t('Deine E-Mail-Adresse und der gespeicherte Fortschritt werden vom Server gelöscht. Auf diesem Gerät bleibt dein Fortschritt.', 'Your email address and saved progress will be deleted from the server. Your progress stays on this device.')}</p>${btn('d1', t('Behalten', 'Keep it'))}${btn('d2', t('Endgültig löschen', 'Delete for good'), 'alt bad')}`);
+      $('#d1').onclick = () => d.close(); $('#d2').onclick = async () => { $('#d2').disabled = true; try { await A.remove(); d.close(); toast(t('Konto gelöscht', 'Account deleted')); if (my === screen) draw(); } catch (e) { d.close(); toast(oops(e)); } };
+    };
+    return;
+  }
+  let email = '', left = 0; const err = x => { const e = $('#err'); if (e) e.textContent = x; };
+  const shell = body => { app.innerHTML = top(t('Konto', 'Account'), 'settings') + `<div class="acct"><span class="who">${icon('user')}</span>${body}<p class="bad" id="err" role="alert"></p></div>`; };
+  const start = () => {
+    shell(`<h2>${t('Fortschritt sichern', 'Save your progress')}</h2><p class="soft">${t('Mit einem Konto hast du denselben Stand auf allen Geräten. Du kannst auch ohne Konto alles spielen.', 'With an account you have the same progress on all your devices. You can play everything without one too.')}</p><button class="btn alt" id="goo">${GOOGLE}${t('Mit Google anmelden', 'Sign in with Google')}</button>${A.byEmail ? `<form id="mail"><label for="em">${t('Oder mit E-Mail, ganz ohne Passwort', 'Or by email, no password needed')}</label><input id="em" type="email" autocomplete="email" inputmode="email" placeholder="name@mail.de" maxlength="120" required value="${esc(email)}">${btn('send', t('Code senden', 'Send code'))}</form>` : ''}<p class="soft small">${t('Du bist unter 16? Dann frag bitte zuerst deine Eltern.', 'Under 16? Please ask your parents first.')} <a href="#privacy">${t('Datenschutz', 'Privacy')}</a></p>`);
+    $('#goo').onclick = async () => { err(''); try { await A.google(); } catch (e) { err(oops(e)); } };
+    if (A.byEmail) $('#mail').onsubmit = e => { e.preventDefault(); email = $('#em').value; send(); };
+  };
+  const send = async () => {
+    const b = $('#send') || $('#again'); b.disabled = true; err(''); try { await A.sendCode(email); } catch (e) { if (my === screen) { b.disabled = false; err(oops(e)); } return; } if (my !== screen) return;
+    left = Date.now() + 60000; code();
+  };
+  const code = () => {
+    shell(`<h2>${t('Code eingeben', 'Enter the code')}</h2><p class="soft">${t('Wir haben ihn geschickt an', 'We sent it to')} <b>${esc(email)}</b></p><form id="cod"><input id="co" class="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,12}" maxlength="12" aria-label="Code" required>${btn('ok', t('Anmelden', 'Sign in'))}</form><button class="link" id="again"></button><button class="link soft" id="other">${t('Andere E-Mail-Adresse', 'Different email address')}</button>`);
+    $('#co').focus(); $('#other').onclick = start; $('#again').onclick = send;
+    const tick = () => { const b = $('#again'); if (my !== screen || !b) return clearInterval(iv); const n = Math.ceil((left - Date.now()) / 1000); b.disabled = n > 0; b.textContent = n > 0 ? t(`Erneut senden in ${n} s`, `Send again in ${n} s`) : t('Code erneut senden', 'Send code again'); }; const iv = setInterval(tick, 1000); tick();
+    $('#cod').onsubmit = async e => { e.preventDefault(); $('#ok').disabled = true; err(''); try { await A.verify(email, $('#co').value); } catch (x) { if (my === screen) { $('#ok').disabled = false; err(oops(x)); } return; } entered(); };
+  };
+  start();
+}
+function privacy() {
+  const p = (h, x) => `<h3>${h}</h3><p>${x}</p>`;
+  app.innerHTML = top(t('Datenschutz', 'Privacy'), A.enabled ? 'account' : 'settings') + `<div class="set prose">${p(t('Ohne Konto', 'Without an account'), t('Dein Fortschritt liegt nur auf deinem Gerät. Es gibt keine Werbung und kein Tracking.', 'Your progress is stored only on your device. There are no ads and no tracking.'))}${p(t('Mit Konto', 'With an account'), t('Gespeichert werden deine E-Mail-Adresse und dein Fortschritt: Wertung, gelöste Rätsel und Lektionen, Partien gegen Bots. Meldest du dich mit Google an, übermittelt Google zusätzlich deinen Namen und dein Profilbild. Pawn Up zeigt beides nirgends an.', 'We store your email address and your progress: rating, solved puzzles and lessons, games against bots. If you sign in with Google, Google also passes on your name and profile picture. Pawn Up does not show either anywhere.'))}${p(t('Wo die Daten liegen', 'Where the data is stored'), t('Bei Supabase, in einem Rechenzentrum in Frankfurt. Nur du kannst deinen Fortschritt mit deinem Konto abrufen, andere Spieler sehen nichts davon.', 'With Supabase, in a data centre in Frankfurt. Only your account can access your progress, other players see none of it.'))}${p(t('Andere Dienste', 'Other services'), t('Aufgaben kommen von Lichess, die Website und Updates von GitHub. Diese Dienste und Supabase sehen dabei technisch bedingt deine IP-Adresse.', 'Puzzles come from Lichess, the website and updates from GitHub. For technical reasons these services and Supabase see your IP address.'))}${p(t('Löschen', 'Deleting'), t('Unter „Konto“ kannst du dein Konto jederzeit löschen. E-Mail-Adresse und Fortschritt werden dann vom Server entfernt.', 'You can delete your account any time under "Account". Your email address and progress are then removed from the server.'))}${p(t('Unter 16 Jahren', 'Under 16'), t('Bitte melde dich nur an, wenn deine Eltern einverstanden sind.', 'Please only sign in if your parents agree.'))}${p(t('Fragen', 'Questions'), `${t('Schreib uns auf', 'Write to us on')} <a href="https://github.com/pawn-up/pawn-up.github.io/issues">GitHub</a>.`)}</div>`;
+}
+
 const TABS = [['home', 'home', 'Heute', 'Today'], ['puzzles', 'tactic', 'Rätsel', 'Puzzles'], ['bots', 'play', 'Spielen', 'Play'], ['learn', 'learn', 'Lernen', 'Learn'], ['settings', 'more', 'Mehr', 'More']];
-const ROUTES = { home, puzzles, tactics: puzzles, learn, bots, logic, daily, train, sprint, lesson, game, games: gamesList, review, queens, settings };
+const ROUTES = { account, privacy, home, puzzles, tactics: puzzles, learn, bots, logic, daily, train, sprint, lesson, game, games: gamesList, review, queens, settings };
 const depth = h => { const n = h.split('-')[0]; return TABS.some(x => x[0] === n) ? 0 : ['queens', 'game', 'review'].includes(n) ? 2 : 1; };
 let at = null;
 function route() {
@@ -76,7 +124,8 @@ async function home() {
   <div class="list">${g ? row('game', pic(botOf(g.bot).id), t(`Partie gegen ${botOf(g.bot).name}`, `Game against ${botOf(g.bot).name}`), t('Weiterspielen, Zug ', 'Continue, move ') + ((g.moves.length >> 1) + 1)) : last && !last.seen ? row('review-' + last.id, pic(last.bot), t('Letzte Partie analysieren', 'Review your last game'), t(`Gegen ${botOf(last.bot).name}`, `Against ${botOf(last.bot).name}`)) : last ? row('games', pic(last.bot), t('Letzte Partien', 'Recent games'), t('Ansehen und analysieren', 'View and review')) : ''}
   ${nx < 0 ? '' : row('lesson-' + nx, `<span class="th g">${glyph(L[nx].type)}</span>`, t('Nächste Lektion', 'Next lesson'), esc(t(L[nx].de, L[nx].en)))}
   ${row('train', `<span class="th g">${glyph('n')}</span>`, t('Taktik üben', 'Train tactics'), `${t('Deine Taktik-Wertung', 'Your tactics rating')}: ${r}`)}
-  ${row('logic', `<span class="th g">${glyph('q')}</span>`, t('Damen-Rätsel', 'Queens puzzle'), t(`${qs} von 150 gelöst`, `${qs} of 150 solved`))}</div>
+  ${row('logic', `<span class="th g">${glyph('q')}</span>`, t('Damen-Rätsel', 'Queens puzzle'), t(`${qs} von 150 gelöst`, `${qs} of 150 solved`))}
+  ${A.enabled && !A.session() && !store.get('acchint', false) && (games().length || dn.length || store.get('solvedN', 0) > 2) ? row('account', `<span class="th g">${icon('user')}</span>`, t('Fortschritt sichern', 'Save your progress'), t('Gleicher Stand auf allen Geräten', 'Same progress on all devices')) : ''}</div>
   <div class="foot">${btn('play', t('Spielen', 'Play'))}</div>`;
   $('#play').onclick = () => go('bots'); links(); stage.show($('.hero img'), face);
   if (!today) { const d = await dailyPuzzle(); if (my === screen) $('#goal').textContent = goal(d.p); }
@@ -504,12 +553,12 @@ async function queens(arg) {
 /* ---------- Mehr ---------- */
 function settings() {
   const seg = (k, d, o) => `<div class="seg">${o.map(x => `<button data-k="${k}" data-v="${x[0]}" aria-pressed="${String(store.get(k, d)) === String(x[0])}">${x[1]}</button>`).join('')}</div>`, auto = ['auto', t('Automatisch', 'Automatic')], onoff = [[true, t('An', 'On')], [false, t('Aus', 'Off')]];
-  app.innerHTML = big(t('Mehr', 'More')) + `<div class="set"><h3>${t('Sprache', 'Language')}</h3>${seg('lang', 'auto', [auto, ['de', 'Deutsch'], ['en', 'English']])}</div><div class="set"><h3>${t('Design', 'Appearance')}</h3>${seg('theme', 'auto', [auto, ['light', t('Hell', 'Light')], ['dark', t('Dunkel', 'Dark')]])}</div><div class="set"><h3>${t('Brett', 'Board')}</h3>${seg('board', 'wood', [['wood', t('Holz', 'Wood')], ['green', t('Grün', 'Green')], ['blue', t('Blau', 'Blue')], ['grey', t('Grau', 'Grey')]])}</div><div class="set"><h3>${t('Töne', 'Sounds')}</h3>${seg('sound', true, onoff)}</div><div class="set"><h3>${t('Vibration', 'Vibration')}</h3>${seg('vib', true, onoff)}</div>
+  app.innerHTML = big(t('Mehr', 'More')) + `${A.enabled ? `<div class="set"><h3>${t('Konto', 'Account')}</h3>${row('account', `<span class="th g">${icon('user')}</span>`, A.session() ? esc(A.session().email || t('Angemeldet', 'Signed in')) : t('Anmelden', 'Sign in'), A.session() ? syncText() : t('Gleicher Stand auf allen Geräten', 'Same progress on all devices'))}</div>` : ''}<div class="set"><h3>${t('Sprache', 'Language')}</h3>${seg('lang', 'auto', [auto, ['de', 'Deutsch'], ['en', 'English']])}</div><div class="set"><h3>${t('Design', 'Appearance')}</h3>${seg('theme', 'auto', [auto, ['light', t('Hell', 'Light')], ['dark', t('Dunkel', 'Dark')]])}</div><div class="set"><h3>${t('Brett', 'Board')}</h3>${seg('board', 'wood', [['wood', t('Holz', 'Wood')], ['green', t('Grün', 'Green')], ['blue', t('Blau', 'Blue')], ['grey', t('Grau', 'Grey')]])}</div><div class="set"><h3>${t('Töne', 'Sounds')}</h3>${seg('sound', true, onoff)}</div><div class="set"><h3>${t('Vibration', 'Vibration')}</h3>${seg('vib', true, onoff)}</div>
   <div class="set"><h3>${t('Fortschritt', 'Progress')}</h3><p class="soft">${t('Speichere deinen Fortschritt als Datei. Damit kannst du ihn auf ein anderes Gerät mitnehmen. Beim Laden wird beides zusammengeführt.', 'Save your progress as a file to take it to another device. Loading combines both.')}</p><div class="pair">${btn('load', t('Laden', 'Load'), 'alt')}${btn('save', t('Speichern', 'Save'))}</div><input type="file" id="file" accept=".json,application/json" hidden></div>
   ${SHELL ? '' : `<div class="set"><h3>${t('Ohne Internet', 'Offline')}</h3><p class="soft" id="off">${t('Pawn Up wird gerade auf dieses Gerät geladen …', 'Pawn Up is being saved to this device …')}</p>${IOS && !navigator.standalone ? `<p>${t('Tippe in Safari auf „Teilen“ und dann auf „Zum Home-Bildschirm“. Öffne Pawn Up danach einmal mit Internet über das neue Symbol.', 'In Safari, tap Share, then "Add to Home Screen". Then open Pawn Up once from the new icon while you are online.')}</p>` : ''}</div>`}
   ${SHELL ? `<div class="set"><h3>Updates</h3><p class="soft" id="uptext" aria-live="polite">Pawn Up ${VERSION}</p>${btn('up', t('Nach Updates suchen', 'Check for updates'), 'alt')}</div>` : ''}
   ${SHELL || IOS ? '' : `<div class="set"><h3>Android</h3><a class="btn" id="apk" href="${APK}" download>${icon('down')}${t('Android-App laden', 'Get the Android app')}</a></div>`}
-  <div class="set prose" style="padding-bottom:28px"><h3>${t('Über Pawn Up', 'About Pawn Up')}</h3><p>${t('Kostenlos, ohne Konto und ohne Werbung. Dein Fortschritt bleibt auf diesem Gerät.', 'Free, no account and no ads. Your progress stays on this device.')}</p><p>${t('Die Elo-Zahlen der Bots sind geschätzt. Sie beruhen auf Partien der Bots untereinander und gegen Stockfish mit begrenzter Stärke.', 'The bots\' Elo numbers are estimates, based on games between the bots and against Stockfish at limited strength.')}</p><p>${t('Aufgaben kommen mit Internet von', 'With internet, puzzles come from')} <a href="https://database.lichess.org/">Lichess</a> (CC0). ${t('Die Bots nutzen', 'The bots use')} <a href="https://github.com/nmrugg/stockfish.js">Stockfish</a> (GPLv3). ${t('Figuren auf dem Brett: Colin M. L. Burnett (GPL).', 'Board pieces: Colin M. L. Burnett (GPL).')}</p><p>${t('Freie Software unter der GPLv3.', 'Free software under the GPLv3.')} <a href="https://github.com/pawn-up/pawn-up.github.io">${t('Quellcode', 'Source code')}</a></p><p class="soft">${t('Nicht mit chess.com oder Lichess verbunden.', 'Not affiliated with chess.com or Lichess.')}</p></div>`;
+  <div class="set prose" style="padding-bottom:28px"><h3>${t('Über Pawn Up', 'About Pawn Up')}</h3><p>${t('Kostenlos und ohne Werbung. Alles lässt sich ohne Konto spielen.', 'Free and without ads. Everything can be played without an account.')} <a href="#privacy">${t('Datenschutz', 'Privacy')}</a></p><p>${t('Die Elo-Zahlen der Bots sind geschätzt. Sie beruhen auf Partien der Bots untereinander und gegen Stockfish mit begrenzter Stärke.', 'The bots\' Elo numbers are estimates, based on games between the bots and against Stockfish at limited strength.')}</p><p>${t('Aufgaben kommen mit Internet von', 'With internet, puzzles come from')} <a href="https://database.lichess.org/">Lichess</a> (CC0). ${t('Die Bots nutzen', 'The bots use')} <a href="https://github.com/nmrugg/stockfish.js">Stockfish</a> (GPLv3). ${t('Figuren auf dem Brett: Colin M. L. Burnett (GPL).', 'Board pieces: Colin M. L. Burnett (GPL).')}</p><p>${t('Freie Software unter der GPLv3.', 'Free software under the GPLv3.')} <a href="https://github.com/pawn-up/pawn-up.github.io">${t('Quellcode', 'Source code')}</a></p><p class="soft">${t('Nicht mit chess.com oder Lichess verbunden.', 'Not affiliated with chess.com or Lichess.')}</p></div>`;
   if (!SHELL) offline.then(ok => { const e = $('#off'); if (e) e.textContent = ok ? t('Bereit. Pawn Up läuft jetzt auch ohne Internet.', 'Ready. Pawn Up now works without internet too.') : t('Dieser Browser kann Pawn Up nicht für unterwegs speichern.', 'This browser cannot save Pawn Up for offline use.'); });
   if (SHELL) {
     const b = $('#up'), say = (s, free = true) => { const e = $('#uptext'); if (e) e.textContent = s; b.disabled = !free; };
@@ -525,7 +574,7 @@ function settings() {
     const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4); };
   $('#load').onclick = () => SHELL?.open ? SHELL.open() : $('#file').click();
   $('#file').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (f) load(f.size < 1e6 ? await f.text() : ''); };
-  $$('[data-k]').forEach(b => { b.onclick = () => { const v = b.dataset.v, y = app.scrollTop; store.set(b.dataset.k, v === 'true' ? true : v === 'false' ? false : v); theme(); route(); app.scrollTop = y; }; });
+  links(); $$('[data-k]').forEach(b => { b.onclick = () => { const v = b.dataset.v, y = app.scrollTop; store.set(b.dataset.k, v === 'true' ? true : v === 'false' ? false : v); theme(); route(); app.scrollTop = y; }; });
 }
 const light = matchMedia('(prefers-color-scheme: light)');
 function theme() {
@@ -547,4 +596,14 @@ if (SHELL && due()) setTimeout(() => findUpdate().then(v => {
 const offline = !SHELL && 'serviceWorker' in navigator ? navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => true, () => false) : Promise.resolve(false);
 if (!store.get('offline', false)) offline.then(ok => { if (ok) { store.set('offline', true); toast(t('Pawn Up läuft jetzt auch ohne Internet', 'Pawn Up now works offline too')); } });
 light.addEventListener('change', theme); addEventListener('hashchange', route); theme(); route();
+/** Rückkehr von der Google-Anmeldung, im Browser über die Adresse und in der App über die Hülle. */
+async function welcome(href) {
+  try { const r = await A.returned(href); if (r) await entered(); else if (r === false) toast(t('Anmeldung abgebrochen', 'Sign-in cancelled')); } catch (e) { toast(oops(e)); }
+}
+if (A.enabled) {
+  // Neuer Stand von einem anderen Gerät: Übersichten neu zeichnen, laufende Aufgaben nicht stören
+  A.state.applied = () => { if (!$('dialog') && nav.hidden === false && !vt) { const y = app.scrollTop; draw(); app.scrollTop = y; } };
+  window.pawnupLogin = welcome; const pending = SHELL?.pendingLogin?.();
+  if (pending) welcome(pending); else if (/[?&](code|error)=/.test(location.search)) { const h = location.href; history.replaceState(null, '', location.pathname + '#account'); welcome(h); } else A.sync();
+}
 if (IOS) navigator.storage?.persist?.().catch(() => {}); // Safari räumt Daten sonst eher weg
