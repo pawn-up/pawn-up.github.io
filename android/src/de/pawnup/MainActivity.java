@@ -152,7 +152,7 @@ public class MainActivity extends Activity {
         @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
             Uri u = r.getUrl();
             if (HOST.equals(u.getHost())) return false;
-            if ("https".equals(u.getScheme())) {
+            if ("https".equals(u.getScheme()) || "mailto".equals(u.getScheme())) {
                 try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (RuntimeException e) { /* kein Browser da */ }
             }
             return true;
