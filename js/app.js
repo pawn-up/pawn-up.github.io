@@ -67,9 +67,9 @@ function account() {
   let email = '', left = 0; const err = x => { const e = $('#err'); if (e) e.textContent = x; };
   const shell = body => { app.innerHTML = top(t('Konto', 'Account'), 'settings') + `<div class="acct"><span class="who">${icon('user')}</span>${body}<p class="bad" id="err" role="alert"></p></div>`; };
   const start = () => {
-    shell(`<h2>${t('Fortschritt sichern', 'Save your progress')}</h2><p class="soft">${t('Mit einem Konto hast du denselben Stand auf allen Geräten. Du kannst auch ohne Konto alles spielen.', 'With an account you have the same progress on all your devices. You can play everything without one too.')}</p><button class="btn alt" id="goo">${GOOGLE}${t('Mit Google anmelden', 'Sign in with Google')}</button>${A.byEmail ? `<form id="mail"><label for="em">${t('Oder mit E-Mail, ganz ohne Passwort', 'Or by email, no password needed')}</label><input id="em" type="email" autocomplete="email" inputmode="email" placeholder="name@mail.de" maxlength="120" required value="${esc(email)}">${btn('send', t('Code senden', 'Send code'))}</form>` : ''}<p class="soft small">${t('Du bist unter 16? Dann frag bitte zuerst deine Eltern.', 'Under 16? Please ask your parents first.')} <a href="#privacy">${t('Datenschutz', 'Privacy')}</a></p>`);
+    shell(`<h2>${t('Fortschritt sichern', 'Save your progress')}</h2><p class="soft">${t('Mit einem Konto hast du denselben Stand auf allen Geräten. Du kannst auch ohne Konto alles spielen.', 'With an account you have the same progress on all your devices. You can play everything without one too.')}</p><button class="btn alt" id="goo">${GOOGLE}${t('Mit Google anmelden', 'Sign in with Google')}</button>${A.byEmail() ? `<form id="mail"><label for="em">${t('Oder mit E-Mail, ganz ohne Passwort', 'Or by email, no password needed')}</label><input id="em" type="email" autocomplete="email" inputmode="email" placeholder="name@mail.de" maxlength="120" required value="${esc(email)}">${btn('send', t('Code senden', 'Send code'))}</form>` : ''}<p class="soft small">${t('Du bist unter 16? Dann frag bitte zuerst deine Eltern.', 'Under 16? Please ask your parents first.')} <a href="#privacy">${t('Datenschutz', 'Privacy')}</a></p>`);
     $('#goo').onclick = async () => { err(''); try { await A.google(); } catch (e) { err(oops(e)); } };
-    if (A.byEmail) $('#mail').onsubmit = e => { e.preventDefault(); email = $('#em').value; send(); };
+    if (A.byEmail()) $('#mail').onsubmit = e => { e.preventDefault(); email = $('#em').value; send(); };
   };
   const send = async () => {
     const b = $('#send') || $('#again'); b.disabled = true; err(''); try { await A.sendCode(email); } catch (e) { if (my === screen) { b.disabled = false; err(oops(e)); } return; } if (my !== screen) return;
@@ -81,7 +81,7 @@ function account() {
     const tick = () => { const b = $('#again'); if (my !== screen || !b) return clearInterval(iv); const n = Math.ceil((left - Date.now()) / 1000); b.disabled = n > 0; b.textContent = n > 0 ? t(`Erneut senden in ${n} s`, `Send again in ${n} s`) : t('Code erneut senden', 'Send code again'); }; const iv = setInterval(tick, 1000); tick();
     $('#cod').onsubmit = async e => { e.preventDefault(); $('#ok').disabled = true; err(''); try { await A.verify(email, $('#co').value); } catch (x) { if (my === screen) { $('#ok').disabled = false; err(oops(x)); } return; } entered(); };
   };
-  start();
+  start(); A.askEmail().then(x => { if (x && my === screen && !$('#co') && !$('#em')?.value) start(); });
 }
 function privacy() {
   const p = (h, x) => `<h3>${h}</h3><p>${x}</p>`;

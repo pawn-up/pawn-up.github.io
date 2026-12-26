@@ -115,7 +115,7 @@ const tests = {
       if (u.pathname.endsWith('/delete_account')) { delete rows[who]; delete users[who]; return put(null); }
       return put({}, 404);
     };
-    const device = async (init = {}, opt = {}) => { const p = await open(opt, false, init); await p.context().route('https://test.supabase.co/**', server); await p.context().route('**/js/config.js', r => r.fulfill({ contentType: 'text/javascript', body: "export const URL_ = 'https://test.supabase.co', KEY = 'sb_publishable_test', EMAIL = true;" })); await p.reload(); await p.waitForSelector('.hero'); return p; };
+    const device = async (init = {}, opt = {}) => { const p = await open(opt, false, init); await p.context().route('https://test.supabase.co/**', server); await p.context().route('**/js/config.js', r => r.fulfill({ contentType: 'text/javascript', body: "export const URL_ = 'https://test.supabase.co', KEY = 'sb_publishable_test', SWITCH = 'https://pawn-up.github.io/konto.json';" })); await p.context().route('https://pawn-up.github.io/konto.json', r => r.fulfill({ json: { email: true }, headers: cors })); await p.reload(); await p.waitForSelector('.hero'); return p; };
     const login = async (p, m) => { await to(p, 'account'); if (await p.locator('#other').count()) await p.click('#other'); await p.fill('#em', m); await p.click('#send'); await p.fill('#co', '123456'); await p.click('#ok'); await p.waitForSelector('#bye'); await p.waitForFunction(() => /Zuletzt/.test(document.querySelector('#syn').textContent)); };
     const now = async p => { await to(p, 'account'); await p.click('#now'); await p.waitForTimeout(500); };
     const A = await device({ solvedN: 12, rating: 720, best: 730, hist: [600, 700], lessons: [0, 2], beaten: { cork: 1 }, game: { bot: 'cork', me: 'w', moves: ['e2e4', 'e7e5'] } });
@@ -137,7 +137,7 @@ const tests = {
     await A.click('#goo'); await A.waitForSelector('#bye', { timeout: 9000 }); ok('Google-Anmeldung', /g@x\.de/.test(await A.textContent('main')) && !A.url().includes('code=')); await A.waitForTimeout(500);
     S.deny = true; await A.evaluate(() => { const s = JSON.parse(localStorage.getItem('pu.session')); localStorage.setItem('pu.session', JSON.stringify({ ...s, until: 1 })); }); await A.click('#now'); await A.waitForSelector('#goo'); ok('beendete Sitzung führt zur Anmeldung', await get(A, 'rating') === 720);
     await to(A, 'privacy'); await shot(A, 'privacy'); ok('Datenschutz', /Frankfurt/.test(await A.textContent('main'))); const C = await device({}, { viewport: { width: 1180, height: 820 }, colorScheme: 'light' }); await to(C, 'account'); await shot(C, 'account-ipad'); await to(C, 'settings'); await shot(C, 'settings-ipad');
-    const X = await open(); await to(X, 'settings'); if (!/https/.test(await X.evaluate(async () => (await import('/js/config.js')).URL_))) ok('ohne Einrichtung kein Konto-Knopf', !/Anmelden/.test(await X.textContent('main'))); for (const p of [A, B, C, X]) ok('keine Fehler', !p.errs.length || console.log(p.errs));
+    const X = await open(); await X.context().route('**/js/config.js', r => r.fulfill({ contentType: 'text/javascript', body: "export const URL_ = '', KEY = '', SWITCH = '';" })); await X.reload(); await to(X, 'settings'); ok('ohne Einrichtung kein Konto-Knopf', !/Anmelden/.test(await X.textContent('main'))); for (const p of [A, B, C, X]) ok('keine Fehler', !p.errs.length || console.log(p.errs));
   },
   async update() {
     for (const [name, key] of [['Android', 'Android'], ['iPad', 'iOSApp']]) {

@@ -1,11 +1,14 @@
 // Freiwilliges Konto: Anmelden mit Google oder E-Mail-Code, Abgleich zwischen Geräten. Ohne Anmeldung geht nichts zum Server.
 import { store } from './util.js';
 import { pack, unpack, merge, KEYS } from './backup.js';
-import { URL_, KEY, EMAIL } from './config.js';
+import { URL_, KEY, SWITCH } from './config.js';
 
 const SHELL = window.Android || window.iOSApp;
 const BACK = SHELL ? 'de.pawnup.app://login' : location.origin + location.pathname;
-export const enabled = !!(URL_ && KEY), byEmail = EMAIL;
+export const enabled = !!(URL_ && KEY);
+export const byEmail = () => store.get('mailon', false);
+/** Fragt nach, ob die Anmeldung per E-Mail eingeschaltet ist. Liefert true, wenn sich das geändert hat. */
+export const askEmail = () => fetch(SWITCH, { cache: 'no-cache' }).then(r => r.json()).then(o => { const was = byEmail(); store.set('mailon', o.email === true); return was !== byEmail(); }).catch(() => false);
 export const session = () => enabled ? store.get('session', null) : null;
 /** Zeigt der Oberfläche, wie es um den Abgleich steht: 'busy', 'ok', 'offline', 'error', 'out' */
 export const state = { sync: '', listen: null, applied: null };
