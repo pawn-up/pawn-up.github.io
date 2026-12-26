@@ -1,13 +1,13 @@
 {
   "android": {
-    "version": "1.6",
-    "sha256": "a606b8a976f6211d2a434a261a61a3252c8d2eac3882975479baf0ccb3c4ff65",
-    "de": "Updates direkt in der App: auf Android zum Laden und Installieren, auf iPhone und iPad über Feather.",
-    "en": "Updates inside the app: download and install on Android, via Feather on iPhone and iPad."
+    "version": "1.7",
+    "sha256": "369a92303f7b57b31a23fdec91aac374051f8269b0708a8ca947b8844e729f6f",
+    "de": "Neu: Konto mit Abgleich. Melde dich an und spiele auf allen Geräten mit demselben Stand weiter.",
+    "en": "New: accounts with sync. Sign in and keep the same progress on all your devices."
   },
   "ios": {
-    "version": "1.6",
-    "de": "Updates direkt in der App: auf Android zum Laden und Installieren, auf iPhone und iPad über Feather.",
-    "en": "Updates inside the app: download and install on Android, via Feather on iPhone and iPad."
+    "version": "1.7",
+    "de": "Neu: Konto mit Abgleich. Melde dich an und spiele auf allen Geräten mit demselben Stand weiter.",
+    "en": "New: accounts with sync. Sign in and keep the same progress on all your devices."
   }
 }
