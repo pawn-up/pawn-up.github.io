@@ -32,9 +32,12 @@ public class MainActivity extends Activity {
     private WebView web;
     private String backup;
     private Updater updater;
+    /** Rückkehr von der Anmeldung, falls Android die App dafür neu starten musste. */
+    private String login;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        if (state == null) login = loginUrl(getIntent());
         web = new WebView(this);
         web.setBackgroundColor(getResources().getColor(R.color.win));
         WebSettings s = web.getSettings();
@@ -55,6 +58,17 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new Client());
         setContentView(web);
         if (state == null || web.restoreState(state) == null) web.loadUrl(START);
+    }
+
+    private static String loginUrl(Intent i) {
+        Uri u = i == null || !Intent.ACTION_VIEW.equals(i.getAction()) ? null : i.getData();
+        return u != null && "de.pawnup.app".equals(u.getScheme()) && "login".equals(u.getHost()) ? u.toString() : null;
+    }
+
+    @Override protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        String u = loginUrl(i);
+        if (u != null) web.evaluateJavascript("window.pawnupLogin && pawnupLogin(" + JSONObject.quote(u) + ")", null);
     }
 
     @Override protected void onSaveInstanceState(Bundle out) {
@@ -138,7 +152,7 @@ public class MainActivity extends Activity {
         @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
             Uri u = r.getUrl();
             if (HOST.equals(u.getHost())) return false;
-            if ("https".equals(u.getScheme())) {
+            if ("https".equals(u.getScheme()) || "mailto".equals(u.getScheme())) {
                 try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (RuntimeException e) { /* kein Browser da */ }
             }
             return true;
@@ -146,6 +160,17 @@ public class MainActivity extends Activity {
     }
 
     final class Bridge {
+        /** Öffnet die Anmeldung im Browser. Google erlaubt sie in einer eingebetteten Ansicht nicht. */
+        @JavascriptInterface public void login(final String url) {
+            if (url.startsWith("https://")) runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (RuntimeException e) { /* kein Browser da */ }
+                }
+            });
+        }
+
+        @JavascriptInterface public String pendingLogin() { String u = login; login = null; return u == null ? "" : u; }
+
         /** Lädt und installiert die neue Version von der Website. */
         @JavascriptInterface public void update(String version, String sha) { updater.start(version, sha); }
 

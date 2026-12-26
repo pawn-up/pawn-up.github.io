@@ -1,4 +1,5 @@
 // Prüft die App im Browser: node tools/test.mjs <Ordner für Bilder>   (braucht playwright)
+import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module'; import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT || 'playwright');
 const root = path.resolve(process.env.WWW || path.join(import.meta.dirname, '..')), out = process.argv[2] || '/tmp/shots'; fs.mkdirSync(out, { recursive: true });
@@ -95,6 +96,48 @@ const tests = {
     ok('Damen-Rätsel lösbar (5 Größen)', !bad); await p.waitForTimeout(700); await shot(p, 'queens-won');
     await to(p, 'queens-64'); await p.click('#hint'); await p.waitForTimeout(300); await shot(p, 'queens-tip'); ok('Tipp begründet', (await p.textContent('#say')).length > 60 && await count('.hl') > 0); for (let k = 0; k < 200 && !(await get(p, 'queens'))?.[64]; k++) await p.click('#hint'); ok('Tipps führen bis zur Lösung', !!(await get(p, 'queens'))?.[64]);
     await to(p, 'queens-10'); await p.click('#rules'); await p.waitForTimeout(400); await shot(p, 'queens-rules'); ok('Regeln abrufbar', await p.locator('.rules li').count() === 3); await p.click('#shut'); const f = [...Q[10][4]].map(Number)[0] === 0 ? 1 : 0; await tapAt(6, f); await p.click('#hint'); ok('Falsche Dame wird erkannt', /steht falsch/.test(await p.textContent('#say'))); ok('keine Fehler (Damen)', !p.errs.length || console.log(p.errs));
+  },
+  async account() {
+    // Nachgebautes Supabase: ein Server für mehrere Geräte
+    const users = {}, rows = {}, S = { down: false, slow: null, deny: false, calls: 0 }; let n = 0, pkce = null; const ses = m => ({ access_token: 'a-' + m + '-' + ++n, refresh_token: 'r-' + m, expires_in: 3600, user: { id: m, email: m } });
+    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+    const server = async r => {
+      const q = r.request(), u = new URL(q.url()), b = q.postDataJSON?.() ?? null, who = (q.headers().authorization || '').split('-')[1], put = (json, status = 200) => r.fulfill({ status, json, headers: cors }); if (q.method() === 'OPTIONS') return r.fulfill({ status: 200, headers: cors }); if (S.down) return r.abort(); S.calls++;
+      if (u.pathname.endsWith('/otp')) { users[b.email] = 1; return put({}); }
+      if (u.pathname.endsWith('/verify')) return b.token === '123456' ? put(ses(b.email)) : put({ error_code: 'otp_expired', msg: 'x' }, 403);
+      if (u.pathname.endsWith('/authorize')) { pkce = u.searchParams; return r.fulfill({ contentType: 'text/html', body: `<script>location.href=${JSON.stringify(u.searchParams.get('redirect_to') + '?code=abc')}</script>` }); }
+      if (u.searchParams.get('grant_type') === 'pkce') { const h = createHash('sha256').update(b.code_verifier).digest('base64url'); return h === pkce.get('code_challenge') && b.auth_code === 'abc' ? put(ses('g@x.de')) : put({ error_code: 'bad_code_verifier' }, 400); }
+      if (u.searchParams.get('grant_type') === 'refresh_token') return S.deny ? put({ error_code: 'refresh_token_not_found' }, 400) : put(ses(b.refresh_token.slice(2)));
+      if (u.pathname.endsWith('/logout')) return r.fulfill({ status: 204, headers: cors });
+      if (!who) return put({ message: 'JWT' }, 401);
+      if (u.pathname.endsWith('/progress')) return put(rows[who] ? [rows[who]] : []);
+      if (u.pathname.endsWith('/save_progress')) { if (S.slow) { S.slow(); S.slow = null; } const o = rows[who]; if ((o?.revision || 0) !== b.p_revision) return put(0); rows[who] = { data: b.p_data, revision: b.p_revision + 1 }; return put(b.p_revision + 1); }
+      if (u.pathname.endsWith('/delete_account')) { delete rows[who]; delete users[who]; return put(null); }
+      return put({}, 404);
+    };
+    const device = async (init = {}, opt = {}) => { const p = await open(opt, false, init); await p.context().route('https://test.supabase.co/**', server); await p.context().route('**/js/config.js', r => r.fulfill({ contentType: 'text/javascript', body: "export const URL_ = 'https://test.supabase.co', KEY = 'sb_publishable_test', SWITCH = 'https://pawn-up.github.io/konto.json';" })); await p.context().route('https://pawn-up.github.io/konto.json', r => r.fulfill({ json: { email: true }, headers: cors })); await p.reload(); await p.waitForSelector('.hero'); return p; };
+    const login = async (p, m) => { await to(p, 'account'); if (await p.locator('#other').count()) await p.click('#other'); await p.fill('#em', m); await p.click('#send'); await p.fill('#co', '123456'); await p.click('#ok'); await p.waitForSelector('#bye'); await p.waitForFunction(() => /Zuletzt/.test(document.querySelector('#syn').textContent)); };
+    const now = async p => { await to(p, 'account'); await p.click('#now'); await p.waitForTimeout(500); };
+    const A = await device({ solvedN: 12, rating: 720, best: 730, hist: [600, 700], lessons: [0, 2], beaten: { cork: 1 }, game: { bot: 'cork', me: 'w', moves: ['e2e4', 'e7e5'] } });
+    ok('ohne Anmeldung keine Anfrage', S.calls === 0); ok('Hinweis zum Sichern', /Fortschritt sichern/.test(await A.textContent('main')));
+    await to(A, 'account'); await shot(A, 'account'); ok('passt in die Breite', await wide(A)); await A.fill('#em', 'a@x.de'); await A.click('#send'); await A.waitForSelector('#co'); await shot(A, 'account-code'); await A.fill('#co', '000000'); await A.click('#ok'); await A.waitForFunction(() => /stimmt nicht/.test(document.querySelector('#err').textContent)); ok('falscher Code wird erklärt', true); ok('erneut senden gesperrt', await A.isDisabled('#again'));
+    await login(A, 'a@x.de'); await shot(A, 'account-in'); ok('Stand liegt auf dem Server', rows['a@x.de'].data.data.rating === 720 && rows['a@x.de'].revision === 1);
+    const B = await device({ solvedN: 3, rating: 610, lessons: [1], queens: { 120: 9000 } }); await login(B, 'a@x.de');
+    ok('zweites Gerät: zusammengeführt', await get(B, 'rating') === 720 && (await get(B, 'lessons')).join() === '0,1,2' && (await get(B, 'game')).moves.length === 2); await now(A); ok('erstes Gerät bekommt beides', (await get(A, 'lessons')).join() === '0,1,2' && (await get(A, 'queens'))[120] === 9000);
+    const rev = rows['a@x.de'].revision; await now(A); await now(B); await now(A); ok('kein Hin und Her ohne Änderung', rows['a@x.de'].revision === rev);
+    // Partie auf A beenden: B darf sie nicht wiederbeleben
+    await A.evaluate(async () => { const { store } = await import('/js/util.js'); store.set('game', null); store.set('sprint', 9); }); await A.waitForTimeout(3400); ok('Änderung wird von selbst hochgeladen', rows['a@x.de'].data.data.sprint === 9); await now(B); await now(A); ok('beendete Partie bleibt beendet', await get(B, 'game') === null && await get(A, 'game') === null);
+    // Ein anderes Gerät speichert genau dazwischen
+    await B.evaluate(async () => { const { store } = await import('/js/util.js'); store.set('sprint', 14); }); S.slow = () => { const o = rows['a@x.de']; rows['a@x.de'] = { data: { ...o.data, data: { ...o.data.data, lessons: [0, 1, 2, 5] } }, revision: o.revision + 1 }; }; await now(B); const D = rows['a@x.de'].data.data; ok('gleichzeitiges Speichern verliert nichts', D.sprint === 14 && D.lessons.join() === '0,1,2,5');
+    S.down = true; await B.evaluate(async () => { const { store } = await import('/js/util.js'); store.set('sprint', 20); }); await now(B); ok('ohne Netz bleibt man angemeldet', !!(await get(B, 'session')) && /Ohne Internet/.test(await B.textContent('#syn')));
+    await B.click('#bye'); await B.click('#b2'); await B.waitForTimeout(500); ok('leert nichts, was nicht gesichert ist', await get(B, 'sprint') === 20 && !!(await get(B, 'session'))); S.down = false;
+    await B.click('#bye'); await shot(B, 'account-bye'); await B.click('#b2'); await B.waitForSelector('#goo'); ok('abgemeldet und geleert', await get(B, 'sprint') === null && await get(B, 'session') === null && rows['a@x.de'].data.data.sprint === 20);
+    await A.evaluate(() => { const s = JSON.parse(localStorage.getItem('pu.session')); localStorage.setItem('pu.session', JSON.stringify({ ...s, until: 1 })); }); await now(A); ok('Sitzung wird erneuert', (await get(A, 'session')).until > Date.now() && await get(A, 'sprint') === 20);
+    await A.click('#del'); await A.click('#d2'); await A.waitForSelector('#goo'); ok('Konto gelöscht, Gerät behält den Stand', !rows['a@x.de'] && await get(A, 'rating') === 720);
+    await A.click('#goo'); await A.waitForSelector('#bye', { timeout: 9000 }); ok('Google-Anmeldung', /g@x\.de/.test(await A.textContent('main')) && !A.url().includes('code=')); await A.waitForTimeout(500);
+    S.deny = true; await A.evaluate(() => { const s = JSON.parse(localStorage.getItem('pu.session')); localStorage.setItem('pu.session', JSON.stringify({ ...s, until: 1 })); }); await A.click('#now'); await A.waitForSelector('#goo'); ok('beendete Sitzung führt zur Anmeldung', await get(A, 'rating') === 720);
+    await to(A, 'privacy'); await shot(A, 'privacy'); ok('Datenschutz', /Frankfurt/.test(await A.textContent('main'))); const C = await device({}, { viewport: { width: 1180, height: 820 }, colorScheme: 'light' }); await to(C, 'account'); await shot(C, 'account-ipad'); await to(C, 'settings'); await shot(C, 'settings-ipad');
+    const X = await open(); await X.context().route('**/js/config.js', r => r.fulfill({ contentType: 'text/javascript', body: "export const URL_ = '', KEY = '', SWITCH = '';" })); await X.reload(); await to(X, 'settings'); ok('ohne Einrichtung kein Konto-Knopf', !/Anmelden/.test(await X.textContent('main'))); for (const p of [A, B, C, X]) ok('keine Fehler', !p.errs.length || console.log(p.errs));
   },
   async update() {
     for (const [name, key] of [['Android', 'Android'], ['iPad', 'iOSApp']]) {

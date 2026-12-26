@@ -8,8 +8,8 @@
 	<key>CFBundleExecutable</key><string>PawnUp</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
 	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-	<key>CFBundleShortVersionString</key><string>1.6</string>
-	<key>CFBundleVersion</key><string>7</string>
+	<key>CFBundleShortVersionString</key><string>1.7</string>
+	<key>CFBundleVersion</key><string>8</string>
 	<key>CFBundleDevelopmentRegion</key><string>de</string>
 	<key>CFBundleLocalizations</key><array><string>de</string><string>en</string></array>
 	<key>LSRequiresIPhoneOS</key><true/>
