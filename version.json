@@ -1,13 +1,13 @@
 {
   "android": {
-    "version": "1.7",
-    "sha256": "a9cad262a8b22c8e2b49be050d083795630e402d17134c8169ac206273f39493",
-    "de": "Neu: Konto mit Abgleich. Melde dich an und spiele auf allen Geräten mit demselben Stand weiter.",
-    "en": "New: accounts with sync. Sign in and keep the same progress on all your devices."
+    "version": "1.8",
+    "sha256": "b7a4a0adfa22fd78a31dfbbfac37e49b56d5caafb9bfd4e17af67de71d93c65f",
+    "de": "Neu: 1v1 gegen Freunde. Lade jemanden per Link oder Code ein und spielt live mit Uhr, ganz ohne Konto.",
+    "en": "New: 1v1 with friends. Invite someone by link or code and play live with a clock, no account needed."
   },
   "ios": {
-    "version": "1.7",
-    "de": "Neu: Konto mit Abgleich. Melde dich an und spiele auf allen Geräten mit demselben Stand weiter.",
-    "en": "New: accounts with sync. Sign in and keep the same progress on all your devices."
+    "version": "1.8",
+    "de": "Neu: 1v1 gegen Freunde. Lade jemanden per Link oder Code ein und spielt live mit Uhr, ganz ohne Konto.",
+    "en": "New: 1v1 with friends. Invite someone by link or code and play live with a clock, no account needed."
   }
 }
