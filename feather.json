@@ -17,17 +17,17 @@
       "category": "games",
       "version": "1.9",
       "versionDate": "2026-12-28",
-      "versionDescription": "Neu: Lerne aus deinen Fehlern. Deine Patzer kommen als kurze Übung wieder, und falsche Züge werden erklärt.",
+      "versionDescription": "Neu: Lerne aus deinen Fehlern. Deine Patzer kommen als kurze Übung wieder, und falsche Züge werden erklärt. Dazu 1v1 gegen Freunde per Link oder Code.",
       "downloadURL": "https://pawn-up.github.io/pawn-up.ipa?v=1.9",
-      "size": 2831136,
+      "size": 2831138,
       "versions": [
         {
           "version": "1.9",
           "buildVersion": "1",
           "date": "2026-12-28",
-          "localizedDescription": "Neu: Lerne aus deinen Fehlern. Deine Patzer kommen als kurze Übung wieder, und falsche Züge werden erklärt.",
+          "localizedDescription": "Neu: Lerne aus deinen Fehlern. Deine Patzer kommen als kurze Übung wieder, und falsche Züge werden erklärt. Dazu 1v1 gegen Freunde per Link oder Code.",
           "downloadURL": "https://pawn-up.github.io/pawn-up.ipa?v=1.9",
-          "size": 2831136,
+          "size": 2831138,
           "minOSVersion": "16.0"
         }
       ],
