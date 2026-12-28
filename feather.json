@@ -15,19 +15,19 @@
       "iconURL": "https://pawn-up.github.io/img/icon-512.png",
       "tintColor": "#C8962E",
       "category": "games",
-      "version": "1.8",
+      "version": "1.9",
       "versionDate": "2026-12-28",
-      "versionDescription": "Neu: 1v1 gegen Freunde. Lade jemanden per Link oder Code ein und spielt live mit Uhr, ganz ohne Konto.",
-      "downloadURL": "https://pawn-up.github.io/pawn-up.ipa?v=1.8",
-      "size": 2824785,
+      "versionDescription": "Neu: Lerne aus deinen Fehlern. Deine Patzer kommen als kurze Übung wieder, und falsche Züge werden erklärt.",
+      "downloadURL": "https://pawn-up.github.io/pawn-up.ipa?v=1.9",
+      "size": 2831136,
       "versions": [
         {
-          "version": "1.8",
+          "version": "1.9",
           "buildVersion": "1",
           "date": "2026-12-28",
-          "localizedDescription": "Neu: 1v1 gegen Freunde. Lade jemanden per Link oder Code ein und spielt live mit Uhr, ganz ohne Konto.",
-          "downloadURL": "https://pawn-up.github.io/pawn-up.ipa?v=1.8",
-          "size": 2824785,
+          "localizedDescription": "Neu: Lerne aus deinen Fehlern. Deine Patzer kommen als kurze Übung wieder, und falsche Züge werden erklärt.",
+          "downloadURL": "https://pawn-up.github.io/pawn-up.ipa?v=1.9",
+          "size": 2831136,
           "minOSVersion": "16.0"
         }
       ],
