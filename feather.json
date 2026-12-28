@@ -15,19 +15,19 @@
       "iconURL": "https://pawn-up.github.io/img/icon-512.png",
       "tintColor": "#C8962E",
       "category": "games",
-      "version": "1.9",
+      "version": "1.10",
       "versionDate": "2026-12-28",
-      "versionDescription": "Neu: Lerne aus deinen Fehlern. Deine Patzer kommen als kurze Übung wieder, und falsche Züge werden erklärt. Dazu 1v1 gegen Freunde per Link oder Code.",
-      "downloadURL": "https://pawn-up.github.io/pawn-up.ipa?v=1.9",
-      "size": 2831138,
+      "versionDescription": "Neu: Premoves. Zieh im 1v1 und gegen Bots schon, während der Gegner überlegt. Ist der Zug nicht mehr erlaubt, wackelt die Figur kurz.",
+      "downloadURL": "https://pawn-up.github.io/pawn-up.ipa?v=1.10",
+      "size": 2833167,
       "versions": [
         {
-          "version": "1.9",
+          "version": "1.10",
           "buildVersion": "1",
           "date": "2026-12-28",
-          "localizedDescription": "Neu: Lerne aus deinen Fehlern. Deine Patzer kommen als kurze Übung wieder, und falsche Züge werden erklärt. Dazu 1v1 gegen Freunde per Link oder Code.",
-          "downloadURL": "https://pawn-up.github.io/pawn-up.ipa?v=1.9",
-          "size": 2831138,
+          "localizedDescription": "Neu: Premoves. Zieh im 1v1 und gegen Bots schon, während der Gegner überlegt. Ist der Zug nicht mehr erlaubt, wackelt die Figur kurz.",
+          "downloadURL": "https://pawn-up.github.io/pawn-up.ipa?v=1.10",
+          "size": 2833167,
           "minOSVersion": "16.0"
         }
       ],
