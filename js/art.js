@@ -17,7 +17,7 @@ export const glyph = type => `<svg viewBox="0 0 100 100" aria-hidden="true"><pat
 const P = {
   play: 'M8 5l11 7-11 7z', more: 'M4 12h.01M12 12h.01M20 12h.01', chev: 'M9 5l7 7-7 7', left: 'M15 5l-7 7 7 7', plus: 'M12 5v14M5 12h14', sound: 'M4 10v4h4l5 4V6L8 10zM16.500 9a4 4 0 010 6M19 6.500a8 8 0 010 11',
   down: 'M12 4v11M7 11l5 5 5-5M5 20h14',
-  home: 'M4 11L12 4l8 7v9h-5v-6H9v6H4z', tactic: 'M12 3v4M12 17v4M3 12h4M17 12h4M12 8a4 4 0 100 8 4 4 0 000-8z', learn: 'M2 9l10-5 10 5-10 5zM6 12v5c4 3 8 3 12 0v-5', bot: 'M5 8h14v11H5zM12 8V4M9 13h.01M15 13h.01M2 12v4M22 12v4',
+  home: 'M4 11L12 4l8 7v9h-5v-6H9v6H4z', user: 'M12 4a4 4 0 100 8 4 4 0 000-8zM4 20c1-4 4-5.5 8-5.5s7 1.5 8 5.5', tactic: 'M12 3v4M12 17v4M3 12h4M17 12h4M12 8a4 4 0 100 8 4 4 0 000-8z', learn: 'M2 9l10-5 10 5-10 5zM6 12v5c4 3 8 3 12 0v-5', bot: 'M5 8h14v11H5zM12 8V4M9 13h.01M15 13h.01M2 12v4M22 12v4',
   logic: 'M4 4h16v16H4zM4 12h16M12 4v16', back: 'M15 5l-7 7 7 7', gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4', hint: 'M9 18h6M10 21h4M8.500 14.500a6 6 0 117 0L15 16H9z', undo: 'M9 6L4 11l5 5M4 11h10a5 5 0 010 10h-2', flip: 'M8 20V5M4 9l4-4 4 4M16 4v15M12 15l4 4 4-4', flag: 'M6 21V4h12l-3 4 3 4H6', heart: 'M12 20C2 13 4 5 8.500 5 10.500 5 12 7 12 7s1.500-2 3.500-2C20 5 22 13 12 20z', eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6z', clock: 'M12 4a8.500 8.500 0 100 17 8.500 8.500 0 000-17zM12 8v5l3 2M9 1h6', check: 'M5 13l4 4L19 7', flame: 'M12 3c1 4 6 6 6 11a6 6 0 01-12 0c0-3 2-4 2-7 2 1 3 2 3 4 1-2 1-5 1-8z', erase: 'M5 6l14 12M19 6L5 18', lock: 'M6 11h12v9H6zM8 11V8a4 4 0 018 0v3',
 };
 export const icon = (n, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"/></svg>`;

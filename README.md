@@ -13,6 +13,7 @@ Kostenlose Schach-App auf Deutsch und Englisch: tägliches Rätsel, Taktikaufgab
 | `engine/` | Stockfish 19 Lite mit einem Thread |
 | `android/` | Android-Hülle, `android/build.sh` baut die APK |
 | `ios/` | iPhone-Hülle, `ios/build.sh` baut die IPA (auf einem Mac oder über GitHub Actions), `ios/check.sh` prüft sie im Simulator |
+| `supabase/` | Datenbank für das freiwillige Konto, geprüft mit `tools/setup_test.sql`; Projekt-Adresse und öffentlicher Schlüssel stehen in `js/config.js` |
 | `tools/` | Erzeugen und Prüfen der Aufgaben, Browsertest `tools/test.mjs` |
 
 Neue Version: `VERSION` in `js/update.js`, `android/AndroidManifest.xml` und `ios/Info.plist` erhöhen, APK und IPA bauen, dann `node tools/release.mjs`. Quelle für Feather: https://pawn-up.github.io/feather.json

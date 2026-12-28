@@ -2,7 +2,9 @@
 const mem = {};
 export const store = {
   get(k, d) { try { const v = localStorage.getItem('pu.' + k); return v === null ? (k in mem ? mem[k] : d) : JSON.parse(v); } catch { return k in mem ? mem[k] : d; } },
-  set(k, v) { mem[k] = v; try { localStorage.setItem('pu.' + k, JSON.stringify(v)); } catch { /* ohne Speicher weiter */ } },
+  set(k, v) { mem[k] = v; try { localStorage.setItem('pu.' + k, JSON.stringify(v)); } catch { /* ohne Speicher weiter */ } if (k === 'game' || k === 'coach') this.set('at', { ...this.get('at', {}), [k]: Date.now() }); this.changed?.(k); },
+  drop(k) { delete mem[k]; try { localStorage.removeItem('pu.' + k); } catch { /* ohne Speicher weiter */ } },
+  changed: null, // hört der Abgleich mit
 };
 export const lang = () => { const l = store.get('lang', 'auto'); return l !== 'auto' ? l : (navigator.language || 'de').startsWith('de') ? 'de' : 'en'; };
 export const t = (de, en) => lang() === 'de' ? de : en;
