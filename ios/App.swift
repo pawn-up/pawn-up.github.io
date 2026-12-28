@@ -13,9 +13,16 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
         guard let scene = scene as? UIWindowScene else { return }
         let w = UIWindow(windowScene: scene)
-        w.rootViewController = MainController()
+        let main = MainController()
+        main.invite = MainController.code(options.urlContexts)
+        w.rootViewController = main
         w.makeKeyAndVisible()
         window = w
+    }
+
+    /// Einladung zum Spielen, während die App schon läuft.
+    func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) {
+        if let code = MainController.code(contexts) { (window?.rootViewController as? MainController)?.join(code) }
     }
 }
 
@@ -45,16 +52,26 @@ final class MainController: UIViewController, WKNavigationDelegate, WKScriptMess
     static let bridge = """
     (() => {
       const post = (k, v) => webkit.messageHandlers.app.postMessage([k, v]);
-      window.iOSApp = { save: (name, text) => post('save', [name, text]), open: () => post('open', 0), bars: light => post('bars', light), login: url => post('login', url) };
+      window.iOSApp = { save: (name, text) => post('save', [name, text]), open: () => post('open', 0), bars: light => post('bars', light), login: url => post('login', url), share: text => post('share', text) };
       navigator.vibrate = p => { post('vibrate', [].concat(p)); return true; };
       try { navigator.audioSession.type = 'ambient'; } catch { /* älteres iOS */ }
     })();
     """
+    /// Code einer Einladung, mit der die App gestartet wurde.
+    var invite: String?
     private var web: WKWebView!
     private var light = false
     private var saving = false
     private var login: ASWebAuthenticationSession?
     private let tapLight = UIImpactFeedbackGenerator(style: .light), tapFirm = UIImpactFeedbackGenerator(style: .medium)
+
+    static func code(_ contexts: Set<UIOpenURLContext>) -> String? {
+        guard let url = contexts.first?.url, url.scheme == "de.pawnup.app", url.host == "join" else { return nil }
+        let code = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "c" }?.value ?? ""
+        return code.range(of: "^[A-Za-z2-9]{6}$", options: .regularExpression) == nil ? nil : code
+    }
+
+    func join(_ code: String) { web.evaluateJavaScript("window.pawnupLogin && pawnupLogin('de.pawnup.app://join?c=\(code)')") }
 
     override var preferredStatusBarStyle: UIStatusBarStyle { light ? .darkContent : .lightContent }
 
@@ -67,6 +84,9 @@ final class MainController: UIViewController, WKNavigationDelegate, WKScriptMess
         conf.dataDetectorTypes = []
         conf.userContentController.add(self, name: "app")
         conf.userContentController.addUserScript(WKUserScript(source: Self.bridge, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        if let invite { // nur beim ersten Laden melden
+            conf.userContentController.addUserScript(WKUserScript(source: "{ let u = sessionStorage.getItem('invite') ? '' : 'de.pawnup.app://join?c=\(invite)'; iOSApp.pendingLogin = () => { const x = u; u = ''; sessionStorage.setItem('invite', '1'); return x; }; }", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
         web = WKWebView(frame: view.bounds, configuration: conf)
         web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         web.navigationDelegate = self
@@ -107,6 +127,7 @@ final class MainController: UIViewController, WKNavigationDelegate, WKScriptMess
             web.backgroundColor = c
             setNeedsStatusBarAppearanceUpdate()
         case "login": if let s = m[1] as? String, let url = URL(string: s), url.scheme == "https" { signIn(url) }
+        case "share": if let text = m[1] as? String { share(text) }
         case "vibrate": vibrate(m[1] as? [Double] ?? [])
         default: break
         }
@@ -121,6 +142,14 @@ final class MainController: UIViewController, WKNavigationDelegate, WKScriptMess
         s.presentationContextProvider = self
         login = s
         s.start()
+    }
+
+    private func share(_ text: String) {
+        guard presentedViewController == nil else { return }
+        let sheet = UIActivityViewController(activityItems: [text], applicationActivities: nil)
+        sheet.popoverPresentationController?.sourceView = view // auf dem iPad Pflicht
+        sheet.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+        present(sheet, animated: true)
     }
 
     func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor { view.window ?? ASPresentationAnchor() }

@@ -32,7 +32,7 @@ public class MainActivity extends Activity {
     private WebView web;
     private String backup;
     private Updater updater;
-    /** Rückkehr von der Anmeldung, falls Android die App dafür neu starten musste. */
+    /** Rückkehr von der Anmeldung oder eine Einladung zum Spielen, falls Android die App dafür neu starten musste. */
     private String login;
 
     @Override protected void onCreate(Bundle state) {
@@ -62,7 +62,7 @@ public class MainActivity extends Activity {
 
     private static String loginUrl(Intent i) {
         Uri u = i == null || !Intent.ACTION_VIEW.equals(i.getAction()) ? null : i.getData();
-        return u != null && "de.pawnup.app".equals(u.getScheme()) && "login".equals(u.getHost()) ? u.toString() : null;
+        return u != null && "de.pawnup.app".equals(u.getScheme()) && ("login".equals(u.getHost()) || "join".equals(u.getHost())) ? u.toString() : null;
     }
 
     @Override protected void onNewIntent(Intent i) {
@@ -170,6 +170,15 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface public String pendingLogin() { String u = login; login = null; return u == null ? "" : u; }
+
+        /** Schickt eine Einladung über eine andere App. */
+        @JavascriptInterface public void share(final String text) {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    try { startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null)); } catch (RuntimeException e) { /* nichts zum Teilen da */ }
+                }
+            });
+        }
 
         /** Lädt und installiert die neue Version von der Website. */
         @JavascriptInterface public void update(String version, String sha) { updater.start(version, sha); }
