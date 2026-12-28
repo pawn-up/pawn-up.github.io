@@ -347,18 +347,18 @@ function game() {
   app.innerHTML = `<div class="pl"><a class="icb" style="margin-left:-10px;margin-right:-8px" href="#bots" aria-label="${t('Zurück', 'Back')}">${icon('back')}</a>${pic(bot.id)}${coached ? '<div class="bub" id="bub" aria-live="polite"></div>' : `<span><b>${bot.name}</b><span class="elo">${eloText(bot)}</span><span class="cap" id="capB"></span></span>`}</div><div id="board"></div>
   <div class="pl"><span><b>${t('Du', 'You')}</b><span class="cap" id="capM"></span></span><span class="turn" id="turn" aria-live="polite" style="flex:none"></span></div><div class="moves" id="mv"></div><div class="talk" id="talk" aria-live="polite"></div>
   <div class="tools">${tool('opt', 'more', t('Optionen', 'Options'))}${tool('hint', 'hint', coached ? 'Coach' : t('Tipp', 'Hint'))}${tool('undo', 'undo', t('Rückgängig', 'Undo'))}${tool('prev', 'left', t('Zurück', 'Back'))}${tool('fwd', 'chev', t('Vor', 'Forward'))}</div>`;
-  const b = new Board($('#board'), { onMove }), c = new Chess(); // c = echte Partie, das Brett kann auch ältere Stellungen zeigen
+  const b = new Board($('#board'), { onMove, onPre: () => { if (!over && view === null) $('#turn').textContent = b.queue.length ? t('Zug vorgemerkt', 'Move queued') : bot.name + t(' denkt nach', ' is thinking'); } }), c = new Chess(); // c = echte Partie, das Brett kann auch ältere Stellungen zeigen
   for (const u of g.moves) c.move(parse(u));
   const mine = () => c.turn() === g.me, hist = () => c.history({ verbose: true });
   const talk = (text, color, u) => { $('#talk').innerHTML = `${color ? `<i class="dot" style="background:${color}"></i>` : ''}<span>${text}</span>${u ? `<button id="better">${t('Zeigen', 'Show')}</button>` : ''}`; };
   const sync = () => { b.set(start, b.flip); g.moves.slice(0, view ?? undefined).forEach(u => { const m = b.chess.move(parse(u)); b.last = [m.from, m.to]; }); b.sync(); lock(); info(); };
-  const lock = () => { b.locked = over || busy || view !== null || !mine(); };
+  const lock = () => { const shut = over || view !== null; if (shut) b.cancel(); b.mode(shut || busy || !mine(), !shut && !coached && !mine() && store.get('premove', true) ? g.me : null); }; // Mit Coach geht es ums Nachdenken, dort gibt es keine Premoves
   function info() {
     const h = hist(), at = view ?? h.length; material(b, h.slice(0, at), g.me, '#capM', coached ? null : '#capB');
     $('#mv').innerHTML = h.length ? h.map((m, i) => `${i % 2 ? '' : `<span>${(i >> 1) + 1}.</span>`}<button data-i="${i + 1}" ${at === i + 1 ? 'aria-current="true"' : ''}>${local(m.san)}</button>`).join('') : `<span>${t('Noch keine Züge', 'No moves yet')}</span>`;
     const cur = $('#mv [aria-current]'); if (cur) centre($('#mv'), cur);
     $$('[data-i]').forEach(x => { x.onclick = () => jump(+x.dataset.i); });
-    $('#turn').textContent = over ? '' : view !== null ? t('Rückblick', 'Review') : mine() ? c.inCheck() ? t('Schach! Du bist dran', 'Check! Your turn') : t('Du bist dran', 'Your turn') : bot.name + t(' denkt nach', ' is thinking');
+    $('#turn').textContent = over ? '' : view !== null ? t('Rückblick', 'Review') : mine() ? c.inCheck() ? t('Schach! Du bist dran', 'Check! Your turn') : t('Du bist dran', 'Your turn') : b.queue.length ? t('Zug vorgemerkt', 'Move queued') : bot.name + t(' denkt nach', ' is thinking');
     if ($('#undo')) $('#undo').disabled = over || busy || !h.some(m => m.color === g.me); if ($('#undo')) { $('#hint').disabled = over || !mine(); $('#prev').disabled = !at; $('#fwd').disabled = view === null; }
   }
   function jump(n) { view = n >= g.moves.length ? null : n; sync(); }
@@ -403,7 +403,7 @@ function game() {
     busy = true; lock(); info(); const n = turnNo, t0 = Date.now(); let r;
     try { if (u && coached) { if (await warn(before, u)) { study(); return; } if (my !== screen || over) return; } else if (u) await grade(before, u); r = await search(start, g.moves, bot); } catch { if (my !== screen) return; busy = false; info(); talk(t('Stockfish startet auf diesem Gerät nicht. Aktualisiere bitte „Android System WebView“ oder den Browser.', 'Stockfish does not start on this device. Please update "Android System WebView" or your browser.'), '#E5484D'); return; }
     await wait(Math.max(0, 600 - (Date.now() - t0))); busy = false; if (my !== screen || over || n !== turnNo) return;
-    const was = view; add(choose(bot, r, c.moves({ verbose: true }).map(uci))); if (was !== null) sync(); if (!over) study();
+    const was = view; add(choose(bot, r, c.moves({ verbose: true }).map(uci))); if (was !== null) sync(); if (over) return; const u2 = b.queue.length && b.next(); if (u2) onMove(u2); else study();
   }
   function check() {
     if (!c.isGameOver()) return;
@@ -421,9 +421,9 @@ function game() {
   $('#hint').onclick = async () => { if (over || !mine()) return; if (view !== null) jump(1e9); if (coached) return askCoach(); if (!known) { await study(); } if (known && my === screen && mine()) b.hint(known.best.slice(0, 2), known.best.slice(2, 4)); };
   $('#opt').onclick = () => {
     const tog = (k, l) => `<button class="row" data-t="${k}" role="switch" aria-checked="${store.get(k, true)}"><span><b>${l}</b></span><em>${store.get(k, true) ? t('An', 'On') : t('Aus', 'Off')}</em></button>`;
-    const d = sheet(`<div><button class="row" id="flip"><span><b>${t('Brett drehen', 'Flip board')}</b></span>${icon('flip')}</button>${coached ? tog('coachTalk', t('Coach spricht von selbst', 'Coach speaks up')) : tog('rate', t('Meine Züge bewerten', 'Rate my moves'))}${tog('sound', t('Töne', 'Sounds'))}<button class="row bad" id="resign"><span><b>${t('Aufgeben', 'Resign')}</b></span>${icon('flag')}</button></div>${btn('shut', t('Fertig', 'Done'))}`), q = s => d.querySelector(s);
+    const d = sheet(`<div><button class="row" id="flip"><span><b>${t('Brett drehen', 'Flip board')}</b></span>${icon('flip')}</button>${coached ? tog('coachTalk', t('Coach spricht von selbst', 'Coach speaks up')) : tog('rate', t('Meine Züge bewerten', 'Rate my moves')) + preRow()}${tog('sound', t('Töne', 'Sounds'))}<button class="row bad" id="resign"><span><b>${t('Aufgeben', 'Resign')}</b></span>${icon('flag')}</button></div>${btn('shut', t('Fertig', 'Done'))}`), q = s => d.querySelector(s);
     d.querySelectorAll('[data-t]').forEach(x => { x.onclick = () => { const v = !store.get(x.dataset.t, true); store.set(x.dataset.t, v); x.setAttribute('aria-checked', v); x.querySelector('em').textContent = v ? t('An', 'On') : t('Aus', 'Off'); }; });
-    q('#flip').onclick = () => { b.flip = !b.flip; d.close(); sync(); }; q('#shut').onclick = () => d.close();
+    preWire(d, lock); q('#flip').onclick = () => { b.flip = !b.flip; d.close(); sync(); }; q('#shut').onclick = () => d.close();
     let sure = false; q('#resign').hidden = over; q('#resign').onclick = () => { if (!sure) { sure = true; q('#resign b').textContent = t('Wirklich aufgeben? Noch einmal tippen', 'Really resign? Tap again'); return; } d.close(); finish('l', t('Du hast aufgegeben', 'You resigned')); };
   };
   b.flip = g.me === 'b'; sync(); if (!g.moves.length) { b.intro(); sound('start', 200); } if (coached) bub(g.moves.length ? t('Weiter geht es.', 'On we go.') : auto() ? t('Ich passe auf und melde mich, wenn etwas wichtig ist.', 'I will keep watch and speak up when something matters.') : t('Tippe unten auf „Coach“, wenn du Hilfe möchtest.', 'Tap “Coach” below when you want help.')); talk(g.moves.length || coached ? '' : `${bot.name}: „${esc(t(bot.hi[0], bot.hi[1]))}“`); reply();
@@ -456,6 +456,10 @@ function friend() {
   $('#mk').onsubmit = async e => { e.preventDefault(); const b = $('#inv'); if (b.disabled) return; b.disabled = true; try { const s = await D.create(readName(), secs, inc, c); if (my !== screen) return D.drop(s); keepDuel(s); go('duel'); } catch (x) { if (my !== screen) return; b.disabled = false; toast(duelOops(D.trouble(x))); } };
   $('#jn').onsubmit = e => { e.preventDefault(); readName(); const k = D.codeOf($('#jc').value.trim()); if (k) go('join-' + k); else $('#err').textContent = t('Der Code hat sechs Zeichen.', 'The code has six characters.'); };
 }
+/** Premoves: schon ziehen, während der andere noch überlegt. */
+const preText = b => b.queue.length === 1 ? t('Zug vorgemerkt. Zum Löschen auf ein leeres Feld tippen.', 'Move queued. Tap an empty square to cancel.') : t(`${b.queue.length} Züge vorgemerkt. Zum Löschen auf ein leeres Feld tippen.`, `${b.queue.length} moves queued. Tap an empty square to cancel.`);
+const preRow = () => `<button class="row" id="pre" role="switch" aria-checked="${store.get('premove', true)}"><span><b>${t('Vorausziehen (Premoves)', 'Premoves')}</b></span><em>${store.get('premove', true) ? t('An', 'On') : t('Aus', 'Off')}</em></button>`;
+const preWire = (d, lock) => { const x = d.querySelector('#pre'); if (x) x.onclick = () => { const v = !store.get('premove', true); store.set('premove', v); x.setAttribute('aria-checked', v); x.querySelector('em').textContent = v ? t('An', 'On') : t('Aus', 'Off'); lock(); }; };
 /** Einladung annehmen, über den Link oder nach dem Eintippen des Codes. */
 async function join(arg) {
   const my = screen, code = D.codeOf(arg || ''), on = store.get('duel', null); if (!A.enabled || !code) return go('friend'); if (on?.code === code && !on.over) return location.replace('#duel');
@@ -498,8 +502,8 @@ function duelBoard(s, me, wire, gone) {
   app.innerHTML = `<div class="pl"><a class="icb" style="margin-left:-10px;margin-right:-8px" href="#friend" aria-label="${t('Zurück', 'Back')}">${icon('back')}</a>${pic('friend')}<span><b id="fn"></b><span class="cap" id="capB"></span></span><span class="ck" id="ckB" role="timer"></span></div><div id="board"></div>
   <div class="pl"><span><b>${t('Du', 'You')}</b><span class="cap" id="capM"></span></span><span class="ck" id="ckM" role="timer"></span></div><div class="moves" id="mv"></div><div class="talk" id="talk" aria-live="polite"></div>
   <div class="tools">${tool('opt', 'more', t('Optionen', 'Options'))}${tool('rem', 'half', t('Remis', 'Draw'))}${tool('res', 'flag', t('Aufgeben', 'Resign'))}${tool('prev', 'left', t('Zurück', 'Back'))}${tool('fwd', 'chev', t('Vor', 'Forward'))}</div>`;
-  const b = new Board($('#board'), { onMove }), c = new Chess(); b.flip = mineC === 'b';
-  const turn = () => c.turn(), my = () => turn() === mineC, lock = () => { b.locked = over || broken || view !== null || !my(); };
+  const b = new Board($('#board'), { onMove, onPre: () => { if (!over) tell(); } }), c = new Chess(); b.flip = mineC === 'b';
+  const turn = () => c.turn(), my = () => turn() === mineC, lock = () => { const shut = over || broken || view !== null; if (shut) b.cancel(); b.mode(shut || !my(), !shut && !my() && store.get('premove', true) ? mineC : null); };
   const redraw = () => { b.set(start, b.flip); moves.slice(0, view ?? undefined).forEach(u => { const m = b.chess.move(parse(u)); b.last = [m.from, m.to]; }); b.sync(); lock(); info(); };
   const setClock = (w, k, run) => { clock = { w, b: k, run, at: Date.now() }; }, left = x => Math.max(0, clock[x] - (clock.run === x ? Date.now() - clock.at : 0));
   function info() {
@@ -511,7 +515,7 @@ function duelBoard(s, me, wire, gone) {
   let said = '';
   /** Eine Zeile unter der Zugliste: wer dran ist, Remisangebote, Verbindung. */
   function tell() {
-    if (over) return; const offer = s.draw === foeC, text = broken ? t('Diese Partie enthält einen ungültigen Zug.', 'This game contains an illegal move.') : off ? t('Keine Verbindung. Deine Züge werden gleich nachgeschickt.', 'No connection. Your moves will be sent shortly.') : offer ? t(`${esc(foe())} bietet Remis an.`, `${esc(foe())} offers a draw.`) : view !== null ? t('Rückblick', 'Review') : s.away > 15 && !my() ? t(`${esc(foe())} ist gerade nicht verbunden.`, `${esc(foe())} is not connected right now.`) : my() ? c.inCheck() ? t('Schach! Du bist dran.', 'Check! Your turn.') : t('Du bist dran.', 'Your turn.') : s.draw === mineC ? t('Remis angeboten.', 'Draw offered.') : t(`${esc(foe())} ist dran.`, `${esc(foe())} to move.`);
+    if (over) return; const offer = s.draw === foeC, text = broken ? t('Diese Partie enthält einen ungültigen Zug.', 'This game contains an illegal move.') : off ? t('Keine Verbindung. Deine Züge werden gleich nachgeschickt.', 'No connection. Your moves will be sent shortly.') : offer ? t(`${esc(foe())} bietet Remis an.`, `${esc(foe())} offers a draw.`) : view !== null ? t('Rückblick', 'Review') : b.queue.length && !my() ? preText(b) : s.away > 15 && !my() ? t(`${esc(foe())} ist gerade nicht verbunden.`, `${esc(foe())} is not connected right now.`) : my() ? c.inCheck() ? t('Schach! Du bist dran.', 'Check! Your turn.') : t('Du bist dran.', 'Your turn.') : s.draw === mineC ? t('Remis angeboten.', 'Draw offered.') : t(`${esc(foe())} ist dran.`, `${esc(foe())} to move.`);
     const k = text + offer; if (k === said) return; said = k; $('#talk').innerHTML = `<span>${text}</span>${offer && !off && !broken ? `<div class="pair" style="flex:none">${btn('dn0', t('Nein', 'No'), 'alt')}${btn('dy', t('Annehmen', 'Accept'))}</div>` : ''}`;
     if ($('#dy')) { $('#dy').onclick = () => act('draw'); $('#dn0').onclick = () => act('nodraw'); }
   }
@@ -524,9 +528,10 @@ function duelBoard(s, me, wire, gone) {
   }
   /** Wiederholt den Zug, bis der Server geantwortet hat. Doppelt zählt er dort nie. */
   async function push() {
-    for (let d = 700; sending && !gone(); d = Math.min(4000, d * 1.5)) {
-      let r; try { r = await wire.move(sending.n, sending.u, sending.end); } catch (e) { if (gone()) return; if (D.trouble(e) === 'offline') offline(true); await wait(d); continue; }
-      if (gone()) return; sending = null; take(r); return;
+    const it = sending; // Kommt die Antwort des Gegners schneller, ist inzwischen vielleicht schon ein Premove unterwegs.
+    for (let d = 700; sending === it && !gone(); d = Math.min(4000, d * 1.5)) {
+      let r; try { r = await wire.move(it.n, it.u, it.end); } catch (e) { if (gone()) return; if (D.trouble(e) === 'offline') offline(true); await wait(d); continue; }
+      if (gone()) return; if (sending === it) sending = null; take(r); return;
     }
   }
   async function act(a) { let r; try { r = await wire.act(a); } catch { if (!gone()) toast(duelOops('offline')); return false; } if (!gone()) take(r); return true; }
@@ -541,7 +546,8 @@ function duelBoard(s, me, wire, gone) {
       else if (fresh.length) { const back = view !== null || fresh.length > 1; view = null; if (back) b.closePromo(); let m; if (back) { fresh.slice(0, -1).forEach(put); redraw(); } m = put(fresh.at(-1)); b.play(fresh.at(-1)); if (n.moves.length > 0 && !first) moveSound(m); }
     } catch { broken = true; }
     setClock(n.w, n.b, n.state === 'live' && n.moves.length >= 2 ? turn() : null); lock(); info();
-    if (asked) sound('coach'); if (declined) toast(t(`${foe()} spielt weiter`, `${foe()} plays on`)); if (n.state === 'over') { if (!over) finish(); else again(); }
+    if (asked) sound('coach'); if (declined) toast(t(`${foe()} spielt weiter`, `${foe()} plays on`)); if (n.state === 'over') { if (!over) finish(); else again(); return; }
+    if (my() && !sending && !broken && b.queue.length) { const u = b.next(); if (u) onMove(u); }
   }
   const mmss = ms => { const x = Math.ceil(ms / 1000); return ms < 20000 ? `0:${String(Math.floor(ms / 1000)).padStart(2, '0')}.${Math.floor(ms / 100) % 10}` : `${x >= 3600 ? `${x / 3600 | 0}:${String((x / 60 | 0) % 60).padStart(2, '0')}` : x / 60 | 0}:${String(x % 60).padStart(2, '0')}`; }, low = Math.min(20000, s.secs * 1000 / 6);
   function tick() {
@@ -562,7 +568,7 @@ function duelBoard(s, me, wire, gone) {
   $('#prev').onclick = () => jump((view ?? moves.length) - 1); $('#fwd').onclick = () => jump(view + 1);
   $('#rem').onclick = () => { if (s.draw === mineC) return toast(t('Remis ist schon angeboten', 'Draw already offered')); if (s.draw === foeC) return act('draw'); sure(t('Remis anbieten?', 'Offer a draw?'), t(`Nimmt ${esc(foe())} an, endet die Partie unentschieden.`, `If ${esc(foe())} accepts, the game ends in a draw.`), t('Anbieten', 'Offer'), '', async () => { if (await act('draw') && !over) toast(t('Remis angeboten', 'Draw offered')); }); };
   $('#res').onclick = () => moves.length < 2 ? sure(t('Partie abbrechen?', 'Cancel the game?'), t('Sie hat noch nicht richtig angefangen und zählt nicht.', 'It has not really started and will not count.'), t('Abbrechen', 'Cancel game'), 'alt bad', () => act('abort')) : sure(t('Aufgeben?', 'Resign?'), t(`Dann gewinnt ${esc(foe())}.`, `Then ${esc(foe())} wins.`), t('Aufgeben', 'Resign'), 'alt bad', () => act('resign'));
-  $('#opt').onclick = () => { const snd = () => store.get('sound', true) ? t('An', 'On') : t('Aus', 'Off'), d = sheet(`<div><button class="row" id="flip"><span><b>${t('Brett drehen', 'Flip board')}</b></span>${icon('flip')}</button><button class="row" id="snd" role="switch" aria-checked="${store.get('sound', true)}"><span><b>${t('Töne', 'Sounds')}</b></span><em>${snd()}</em></button></div>${btn('shut', t('Fertig', 'Done'))}`), q = x => d.querySelector(x); q('#flip').onclick = () => { b.flip = !b.flip; d.close(); redraw(); }; q('#shut').onclick = () => d.close(); q('#snd').onclick = () => { store.set('sound', !store.get('sound', true)); q('#snd').setAttribute('aria-checked', store.get('sound', true)); q('#snd em').textContent = snd(); }; };
+  $('#opt').onclick = () => { const snd = () => store.get('sound', true) ? t('An', 'On') : t('Aus', 'Off'), d = sheet(`<div><button class="row" id="flip"><span><b>${t('Brett drehen', 'Flip board')}</b></span>${icon('flip')}</button><button class="row" id="snd" role="switch" aria-checked="${store.get('sound', true)}"><span><b>${t('Töne', 'Sounds')}</b></span><em>${snd()}</em></button>${preRow()}</div>${btn('shut', t('Fertig', 'Done'))}`), q = x => d.querySelector(x); preWire(d, lock); q('#flip').onclick = () => { b.flip = !b.flip; d.close(); redraw(); }; q('#shut').onclick = () => d.close(); q('#snd').onclick = () => { store.set('sound', !store.get('sound', true)); q('#snd').setAttribute('aria-checked', store.get('sound', true)); q('#snd em').textContent = snd(); }; };
   let first = true; redrawFirst(); first = false;
   function redrawFirst() { clock = { w: s.w, b: s.b, run: null, at: Date.now() }; redraw(); if (!s.moves.length && s.state === 'live') { b.intro(); sound('start', 200); } take(s); }
   return { take, tick, offline };
