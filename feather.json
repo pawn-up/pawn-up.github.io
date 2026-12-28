@@ -15,19 +15,19 @@
       "iconURL": "https://pawn-up.github.io/img/icon-512.png",
       "tintColor": "#C8962E",
       "category": "games",
-      "version": "1.10",
+      "version": "1.11",
       "versionDate": "2026-12-28",
-      "versionDescription": "Neu: Premoves. Zieh im 1v1 und gegen Bots schon, während der Gegner überlegt. Ist der Zug nicht mehr erlaubt, wackelt die Figur kurz.",
-      "downloadURL": "https://pawn-up.github.io/pawn-up.ipa?v=1.10",
-      "size": 2833167,
+      "versionDescription": "Neu im 1v1: Chess960, King of the Hill, 3-Schach und Crazyhouse. Such dir beim Einladen eine Spielart aus, die Regel steht dabei.",
+      "downloadURL": "https://pawn-up.github.io/pawn-up.ipa?v=1.11",
+      "size": 2841519,
       "versions": [
         {
-          "version": "1.10",
+          "version": "1.11",
           "buildVersion": "1",
           "date": "2026-12-28",
-          "localizedDescription": "Neu: Premoves. Zieh im 1v1 und gegen Bots schon, während der Gegner überlegt. Ist der Zug nicht mehr erlaubt, wackelt die Figur kurz.",
-          "downloadURL": "https://pawn-up.github.io/pawn-up.ipa?v=1.10",
-          "size": 2833167,
+          "localizedDescription": "Neu im 1v1: Chess960, King of the Hill, 3-Schach und Crazyhouse. Such dir beim Einladen eine Spielart aus, die Regel steht dabei.",
+          "downloadURL": "https://pawn-up.github.io/pawn-up.ipa?v=1.11",
+          "size": 2841519,
           "minOSVersion": "16.0"
         }
       ],
