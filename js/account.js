@@ -15,7 +15,7 @@ export const state = { sync: '', listen: null, applied: null };
 const tell = s => { state.sync = s; state.listen?.(); };
 
 class ApiError extends Error { constructor(status, body) { super(body?.msg || body?.message || body?.error_description || 'HTTP ' + status); this.status = status; this.code = body?.error_code || body?.code || body?.error || ''; } }
-async function call(path, { body, token, method = body ? 'POST' : 'GET' } = {}) {
+export async function call(path, { body, token, method = body ? 'POST' : 'GET' } = {}) {
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 15000);
   try {
     const r = await fetch(URL_ + path, { method, signal: ctl.signal, headers: { apikey: KEY, ...(token && { Authorization: 'Bearer ' + token }), ...(body && { 'Content-Type': 'application/json' }) }, body: body && JSON.stringify(body) });

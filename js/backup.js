@@ -9,11 +9,11 @@ const map = (v, key, val) => Object.fromEntries(Object.entries(v && typeof v ===
 export const KEYS = ['rating', 'best', 'hist', 'seen', 'solvedN', 'sprint', 'days', 'lessons', 'queens', 'beaten', 'game', 'coach', 'games', 'at'];
 
 export function pack() {
-  const data = {}; for (const k of KEYS) { const v = store.get(k, null); if (v !== null) data[k] = k === 'games' ? v.map(({ id, bot, me, moves, r }) => ({ id, bot, me, moves, r })) : v; }
+  const data = {}; for (const k of KEYS) { const v = store.get(k, null); if (v !== null) data[k] = k === 'games' ? v.map(({ id, bot, me, moves, r, name }) => ({ id, bot, me, moves, r, ...(name && { name }) })) : v; }
   return { name: `pawn-up-${dayKey()}.json`, text: JSON.stringify({ app: 'pawn-up', version: 1, date: dayKey(), data }) };
 }
 function game(g, ended) {
-  try { if (!botOf(g.bot) || !'wb'.includes(g.me) || g.me.length !== 1) return null; const c = new Chess(), moves = g.moves.slice(0, 1000).map(u => { c.move(parse(u)); return u.slice(0, 5); }); if (ended) return moves.length > 5 && int(g.id, 1, 9e15) ? { id: g.id, bot: botOf(g.bot).id, me: g.me, moves, r: ['w', 'l', 'd'].includes(g.r) ? g.r : undefined } : null; return c.isGameOver() ? null : { bot: botOf(g.bot).id, me: g.me, moves }; } catch { return null; }
+  try { if (!botOf(g.bot) || !'wb'.includes(g.me) || g.me.length !== 1) return null; const c = new Chess(), moves = g.moves.slice(0, 1000).map(u => { c.move(parse(u)); return u.slice(0, 5); }); if (ended) return moves.length > 5 && int(g.id, 1, 9e15) ? { id: g.id, bot: botOf(g.bot).id, me: g.me, moves, r: ['w', 'l', 'd'].includes(g.r) ? g.r : undefined, ...(g.bot === 'friend' && typeof g.name === 'string' && g.name && { name: g.name.slice(0, 16) }) } : null; return c.isGameOver() || g.bot === 'friend' ? null : { bot: botOf(g.bot).id, me: g.me, moves }; } catch { return null; }
 }
 /** Liest eine Sicherung und behält nur Werte, die Pawn Up selbst geschrieben haben kann. */
 export function unpack(text) {

@@ -1,0 +1,45 @@
+-- Prüft supabase/duel.sql: psql -v ON_ERROR_STOP=1 -f tools/duel_test.sql (aus dem Hauptordner, leere Datenbank)
+do $$ begin create role anon; exception when duplicate_object then null; end $$; do $$ begin create role authenticated; exception when duplicate_object then null; end $$;
+grant usage on schema public to anon, authenticated;
+\i supabase/duel.sql
+\i supabase/duel.sql
+create function public.soll(n text, ok boolean) returns void language plpgsql as $$ begin if ok then raise notice 'ok   %', n; else raise exception 'FAIL %', n; end if; end $$;
+create function public.wirft(q text, m text) returns boolean language plpgsql as $$ begin execute q; return false; exception when others then return sqlerrm like '%' || m || '%'; end $$;
+create table public.s (k text primary key, v jsonb); grant all on public.s to anon;
+set role anon;
+insert into s values ('a', duel_new(E'  Mia\n<b>  lange lange Namen ', 5, 3, 'w'));
+select soll('Code und Schlüssel', (select v->>'code' ~ '^[A-Z2-9]{6}$' and v ? 'key' and v->>'state' = 'open' and v->>'me' = 'w' from s where k = 'a'));
+select soll('Vorschau', duel_peek(lower((select v->>'code' from s where k = 'a'))) @> '{"foe":"Mia <b> lange la","me":"b","base":5,"inc":3}');
+select soll('Vorschau verrät keinen Schlüssel', not duel_peek((select v->>'code' from s where k = 'a')) ? 'key');
+insert into s values ('b', duel_join((select v->>'code' from s where k = 'a'), ''));
+select soll('beigetreten', (select v->>'state' = 'live' and v->>'me' = 'b' and v->'foe' = '"Mia <b> lange la"' from s where k = 'b'));
+select soll('Dritter kommt nicht hinein', wirft(format('select public.duel_join(%L, null)', (select v->>'code' from s where k = 'a')), 'full'));
+select soll('falscher Code', wirft('select public.duel_peek(''XXXXXX'')', 'gone'));
+create function pg_temp.i(x text) returns uuid language sql as $$ select (v->>'id')::uuid from public.s where k = x $$; create function pg_temp.k(x text) returns uuid language sql as $$ select (v->>'key')::uuid from public.s where k = x $$;
+select soll('fremder Schlüssel', wirft(format('select public.duel_get(%L, gen_random_uuid())', pg_temp.i('a')), 'gone'));
+select soll('Schwarz darf nicht zuerst', duel_move(pg_temp.i('a'), pg_temp.k('b'), 0, 'e7e5')->'moves' = '[]');
+select soll('Unsinn abgelehnt', wirft(format('select public.duel_move(%L, %L, 0, ''hallo'')', pg_temp.i('a'), pg_temp.k('a')), 'bad'));
+select soll('erster Zug', duel_move(pg_temp.i('a'), pg_temp.k('a'), 0, 'e2e4')->'moves' = '["e2e4"]');
+select soll('Wiederholung zählt nicht doppelt', duel_move(pg_temp.i('a'), pg_temp.k('a'), 0, 'e2e4')->'moves' = '["e2e4"]');
+select soll('Schwarz, Uhr noch voll', duel_move(pg_temp.i('a'), pg_temp.k('b'), 1, 'e7e5') @> '{"b":300000}');
+select pg_sleep(.3);
+select soll('Uhr läuft', (duel_get(pg_temp.i('a'), pg_temp.k('b'))->>'w')::int between 299000 and 299750);
+select soll('Zeitgutschrift', (duel_move(pg_temp.i('a'), pg_temp.k('a'), 2, 'g1f3')->>'w')::int between 302000 and 302750);
+select soll('Remis angeboten', duel_act(pg_temp.i('a'), pg_temp.k('a'), 'draw')->>'draw' = 'w');
+select soll('nur der andere kann ablehnen', duel_act(pg_temp.i('a'), pg_temp.k('a'), 'nodraw')->>'draw' = 'w');
+select soll('weiterziehen lehnt ab', duel_move(pg_temp.i('a'), pg_temp.k('b'), 3, 'b8c6')->'draw' = 'null');
+select soll('zu früh auf Zeit', duel_act(pg_temp.i('a'), pg_temp.k('b'), 'flag')->>'state' = 'live');
+select soll('Abbrechen nur am Anfang', duel_act(pg_temp.i('a'), pg_temp.k('b'), 'abort')->>'state' = 'live');
+reset role; update duels set turn_at = turn_at - interval '1 hour'; set role anon;
+select soll('Zug nach Ablauf zählt nicht', duel_move(pg_temp.i('a'), pg_temp.k('a'), 4, 'f1b5') @> '{"w":0,"state":"live"}');
+select soll('auf Zeit verloren', duel_act(pg_temp.i('a'), pg_temp.k('b'), 'flag') @> '{"state":"over","result":"b","why":"flag","w":0}');
+select soll('Ende bleibt Ende', duel_act(pg_temp.i('a'), pg_temp.k('b'), 'resign')->>'result' = 'b');
+select soll('Revanche gefragt', duel_act(pg_temp.i('a'), pg_temp.k('a'), 'again') @> '{"again":"w","next":null}');
+insert into s select 'c', jsonb_build_object('id', duel_act(pg_temp.i('a'), pg_temp.k('b'), 'again')->>'next');
+select soll('Revanche mit getauschten Farben', duel_get(pg_temp.i('c'), pg_temp.k('b')) @> '{"me":"w","state":"live","moves":[],"foe":"Mia <b> lange la"}');
+select soll('Matt', duel_move(pg_temp.i('c'), pg_temp.k('b'), 0, 'e2e4', 'mate') @> '{"state":"over","result":"w","why":"mate"}');
+select soll('Tabelle nicht lesbar', wirft('select * from public.duels', 'permission denied') and wirft('select public.duel_view(null::public.duels, ''w'')', 'permission denied'));
+reset role; update duels set touched = now() - interval '2 days'; set role anon; select duel_new('x', 3, 0, null); reset role;
+select soll('alte Partien gelöscht', (select count(*) from duels) = 1);
+insert into duels (base, inc, ms_w, ms_b) select 1, 0, 1, 1 from generate_series(1, 60); set role anon;
+select soll('Bremse gegen Massen', wirft('select public.duel_new(null, 5, 0, null)', 'busy'));
