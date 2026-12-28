@@ -1,13 +1,13 @@
 {
   "android": {
-    "version": "1.8",
-    "sha256": "c96bf02687877f6c4824c0568fd1f0b54bfa4855b20ab3306ba36ac8f347cd50",
-    "de": "Neu: 1v1 gegen Freunde. Lade jemanden per Link oder Code ein und spielt live mit Uhr, von Bullet bis Schnellschach, ganz ohne Konto.",
-    "en": "New: 1v1 with friends. Invite someone by link or code and play live with a clock, from bullet to rapid, no account needed."
+    "version": "1.9",
+    "sha256": "5c1677bf10137e57f1afd8236ce859c910efa60d0bbbd734a9b6729081cc3d28",
+    "de": "Neu: Lerne aus deinen Fehlern. Deine Patzer kommen als kurze Übung wieder, und falsche Züge werden erklärt. Dazu 1v1 gegen Freunde per Link oder Code.",
+    "en": "New: learn from your mistakes. Your blunders come back as short exercises, and wrong moves are explained. Plus 1v1 with friends by link or code."
   },
   "ios": {
-    "version": "1.8",
-    "de": "Neu: 1v1 gegen Freunde. Lade jemanden per Link oder Code ein und spielt live mit Uhr, von Bullet bis Schnellschach, ganz ohne Konto.",
-    "en": "New: 1v1 with friends. Invite someone by link or code and play live with a clock, from bullet to rapid, no account needed."
+    "version": "1.9",
+    "de": "Neu: Lerne aus deinen Fehlern. Deine Patzer kommen als kurze Übung wieder, und falsche Züge werden erklärt. Dazu 1v1 gegen Freunde per Link oder Code.",
+    "en": "New: learn from your mistakes. Your blunders come back as short exercises, and wrong moves are explained. Plus 1v1 with friends by link or code."
   }
 }

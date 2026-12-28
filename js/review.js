@@ -59,7 +59,8 @@ export function look(before, u, a, z) {
 }
 
 /** Wertet die Partie aus Sicht von me aus: Genauigkeit, Verlauf und Schlüsselzüge. */
-export function report(moves, E, me, foe) {
+/** few: Anfänger sehen höchstens drei Momente, möglichst einen guten davon. all enthält immer alle. */
+export function report(moves, E, me, foe, few = false) {
   const c = new Chess(), acc = { w: [], b: [] }, keys = []; let slip = 0;
   moves.forEach((u, i) => {
     const fen = c.fen(), who = c.turn(), a = E[i], z = E[i + 1], best = a.pv[0], loss = u === best ? 0 : Math.max(0, chance(a.cp) - chance(-z.cp), slipMate(a, z)), m = c.move(parse(u));
@@ -73,8 +74,9 @@ export function report(moves, E, me, foe) {
     }
     slip = loss;
   });
-  const avg = x => x.length ? Math.round(x.reduce((s, v) => s + v, 0) / x.length) : 0, by = (f, n) => keys.filter(f).sort((x, y) => y.loss - x.loss).slice(0, n), bad = by(k => k.bad, 6), good = by(k => !k.bad, 9).sort((x, y) => !!x.shine - !!y.shine || x.i - y.i).slice(-3);
-  return { me: avg(acc[me]), foe: avg(acc[me === 'w' ? 'b' : 'w']), keys: [...bad, ...good].sort((x, y) => x.i - y.i), curve: E.map((e, i) => chance((i % 2 ? 'b' : 'w') === me ? e.cp : -e.cp)) };
+  const avg = x => x.length ? Math.round(x.reduce((s, v) => s + v, 0) / x.length) : 0, by = (f, n) => keys.filter(f).sort((x, y) => y.loss - x.loss).slice(0, n), order = l => l.sort((x, y) => x.i - y.i), bad = by(k => k.bad, 6), good = by(k => !k.bad, 9).sort((x, y) => !!x.shine - !!y.shine || x.i - y.i).slice(-3), full = order([...bad, ...good]);
+  const best = good.slice(-Math.max(1, 3 - bad.length)), short = order([...bad.slice(0, 3 - Math.min(best.length, 3)), ...best]);
+  return { me: avg(acc[me]), foe: avg(acc[me === 'w' ? 'b' : 'w']), keys: few ? short : full, all: full, slips: keys.filter(k => k.big).sort((x, y) => y.loss - x.loss).slice(0, 3), curve: E.map((e, i) => chance((i % 2 ? 'b' : 'w') === me ? e.cp : -e.cp)) };
 }
 const better = foe => foe ? t(`Danach steht ${foe} klar besser.`, `After this ${foe} is clearly better.`) : t('Danach stehe ich klar besser.', 'After this I am clearly better.');
 /** Warum war der Zug ein Fehler? Erst die Strafe, dann die verpasste Chance. hit ist die Antwort des Gegners. */
@@ -91,6 +93,15 @@ function why(before, after, m, a, z, foe) {
   else if (miss.net >= 1 && miss.prey && !(m.captured && m.to === miss.prey.to)) { tag ||= 'win'; out.push(t(`Du hättest ${one(miss.prey.captured)} gewinnen können.`, `You could have won ${one(miss.prey.captured)}.`)); }
   if (!out.length) out.push(-z.cp > 100 ? t('Du stehst noch gut, aber es gab einen viel stärkeren Zug.', 'You are still doing well, but there was a much stronger move.') : -z.cp > -100 ? t('Damit ist dein Vorteil weg.', 'That gives your advantage away.') : better(foe));
   return { text: out.join(' '), hit, tag };
+}
+/** Taktik: Wie antwortet der Gegner auf einen falschen Zug? Einfache Strafen sieht das Regelwerk, für den Rest rechnet Stockfish. */
+export async function refute(before, u, search, n = 0, z = null) {
+  const c = new Chess(before), m = c.move(parse(u)), quick = punish(c, m); if (quick) return quick; if (c.isGameOver()) return { text: t('Das ist nur Remis.', 'That is only a draw.') };
+  z ||= await judge(c, c.fen(), [], search); const r = z.pv[0]; if (!r) return null; const p = gain(c.fen(), z.pv);
+  if (z.mate > 0) return { u: r, text: t(`Dein Gegner kann jetzt in ${inMoves(z.mate)} matt setzen.`, `Your opponent can now mate in ${inMoves(z.mate)}.`) };
+  if (p.net >= 1 && p.prey) return { u: r, text: p.prey === p.first ? t(`${mine(p.prey.captured)} auf ${p.prey.to} geht verloren.`, `${mine(p.prey.captured)} on ${p.prey.to} is lost.`) : t(`${mine(p.prey.captured)} geht in wenigen Zügen verloren.`, `${mine(p.prey.captured)} will be lost in a few moves.`) };
+  if (n) return { u: r, text: c.inCheck() ? t('Schach, aber der König kommt davon.', 'Check, but the king gets away.') : t(`So gibt es kein Matt in ${inMoves(n)}.`, `This does not lead to mate in ${inMoves(n)}.`) };
+  return { u: r, text: t('Dein Gegner kann sich gut verteidigen.', 'Your opponent can defend well.') };
 }
 /** Was macht den gefundenen Zug gut? */
 export function praise(fen, u, e) {
