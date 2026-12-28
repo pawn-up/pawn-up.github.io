@@ -1,13 +1,13 @@
 {
   "android": {
-    "version": "1.10",
-    "sha256": "a5244036f939318cb78c9a535a897933b16abd98af1cce7a02b836c3ffcc9a98",
-    "de": "Neu: Premoves. Zieh im 1v1 und gegen Bots schon, während der Gegner überlegt. Ist der Zug nicht mehr erlaubt, wackelt die Figur kurz.",
-    "en": "New: premoves. Make your move while your opponent is still thinking, in 1v1 and against bots. If it is no longer legal, the piece wobbles briefly."
+    "version": "1.11",
+    "sha256": "679e9992932e3938630bf76e70bccc6e2b2f7e8f7c98b78270de8ad711c71879",
+    "de": "Neu im 1v1: Chess960, King of the Hill, 3-Schach und Crazyhouse. Such dir beim Einladen eine Spielart aus, die Regel steht dabei.",
+    "en": "New in 1v1: Chess960, King of the Hill, 3-check and Crazyhouse. Pick a variant when you invite a friend, the rule is shown right there."
   },
   "ios": {
-    "version": "1.10",
-    "de": "Neu: Premoves. Zieh im 1v1 und gegen Bots schon, während der Gegner überlegt. Ist der Zug nicht mehr erlaubt, wackelt die Figur kurz.",
-    "en": "New: premoves. Make your move while your opponent is still thinking, in 1v1 and against bots. If it is no longer legal, the piece wobbles briefly."
+    "version": "1.11",
+    "de": "Neu im 1v1: Chess960, King of the Hill, 3-Schach und Crazyhouse. Such dir beim Einladen eine Spielart aus, die Regel steht dabei.",
+    "en": "New in 1v1: Chess960, King of the Hill, 3-check and Crazyhouse. Pick a variant when you invite a friend, the rule is shown right there."
   }
 }
