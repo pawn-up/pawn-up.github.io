@@ -1,13 +1,13 @@
 {
   "android": {
     "version": "1.8",
-    "sha256": "b7a4a0adfa22fd78a31dfbbfac37e49b56d5caafb9bfd4e17af67de71d93c65f",
-    "de": "Neu: 1v1 gegen Freunde. Lade jemanden per Link oder Code ein und spielt live mit Uhr, ganz ohne Konto.",
-    "en": "New: 1v1 with friends. Invite someone by link or code and play live with a clock, no account needed."
+    "sha256": "c96bf02687877f6c4824c0568fd1f0b54bfa4855b20ab3306ba36ac8f347cd50",
+    "de": "Neu: 1v1 gegen Freunde. Lade jemanden per Link oder Code ein und spielt live mit Uhr, von Bullet bis Schnellschach, ganz ohne Konto.",
+    "en": "New: 1v1 with friends. Invite someone by link or code and play live with a clock, from bullet to rapid, no account needed."
   },
   "ios": {
     "version": "1.8",
-    "de": "Neu: 1v1 gegen Freunde. Lade jemanden per Link oder Code ein und spielt live mit Uhr, ganz ohne Konto.",
-    "en": "New: 1v1 with friends. Invite someone by link or code and play live with a clock, no account needed."
+    "de": "Neu: 1v1 gegen Freunde. Lade jemanden per Link oder Code ein und spielt live mit Uhr, von Bullet bis Schnellschach, ganz ohne Konto.",
+    "en": "New: 1v1 with friends. Invite someone by link or code and play live with a clock, from bullet to rapid, no account needed."
   }
 }

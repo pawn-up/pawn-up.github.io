@@ -17,17 +17,17 @@
       "category": "games",
       "version": "1.8",
       "versionDate": "2026-12-28",
-      "versionDescription": "Neu: 1v1 gegen Freunde. Lade jemanden per Link oder Code ein und spielt live mit Uhr, ganz ohne Konto.",
+      "versionDescription": "Neu: 1v1 gegen Freunde. Lade jemanden per Link oder Code ein und spielt live mit Uhr, von Bullet bis Schnellschach, ganz ohne Konto.",
       "downloadURL": "https://pawn-up.github.io/pawn-up.ipa?v=1.8",
-      "size": 2824785,
+      "size": 2825994,
       "versions": [
         {
           "version": "1.8",
           "buildVersion": "1",
           "date": "2026-12-28",
-          "localizedDescription": "Neu: 1v1 gegen Freunde. Lade jemanden per Link oder Code ein und spielt live mit Uhr, ganz ohne Konto.",
+          "localizedDescription": "Neu: 1v1 gegen Freunde. Lade jemanden per Link oder Code ein und spielt live mit Uhr, von Bullet bis Schnellschach, ganz ohne Konto.",
           "downloadURL": "https://pawn-up.github.io/pawn-up.ipa?v=1.8",
-          "size": 2824785,
+          "size": 2825994,
           "minOSVersion": "16.0"
         }
       ],
