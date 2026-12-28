@@ -5,7 +5,12 @@ import { call } from './account.js';
 const rpc = (fn, body) => call('/rest/v1/rpc/duel_' + fn, { body });
 /** 'gone' | 'full' | 'busy' | 'offline' | 'setup' | 'error' */
 export const trouble = e => ['gone', 'full', 'busy'].find(k => e.message === k) || (e.code === 'PGRST202' ? 'setup' : e.status ? 'error' : 'offline');
-export const create = (name, base, inc, side) => rpc('new', { p_name: name, p_base: base, p_inc: inc, p_side: side });
+export const create = (name, secs, inc, side) => rpc('new', { p_name: name, p_secs: secs, p_inc: inc, p_side: side });
+/** Bedenkzeiten in Sekunden und Zuschlag pro Zug, wie auf den großen Schachseiten üblich. */
+export const TIMES = { bullet: [[20, 1], [30, 0], [60, 0], [60, 1], [120, 1]], blitz: [[180, 0], [180, 2], [300, 0], [300, 2], [300, 5]], rapid: [[600, 0], [600, 5], [900, 10], [1200, 0], [1800, 0], [3600, 0]] };
+/** Gerechnet wird mit 40 Zügen: unter 3 Minuten Bullet, unter 10 Minuten Blitz, sonst Schnellschach. */
+export const kind = (secs, inc) => { const s = secs + 40 * inc; return s < 180 ? 'bullet' : s < 600 ? 'blitz' : 'rapid'; };
+export const fits = (secs, inc) => Number.isInteger(secs) && Number.isInteger(inc) && secs >= 10 && secs <= 10800 && inc >= 0 && inc <= 180;
 export const peek = code => rpc('peek', { p_code: code });
 export const join = (code, name) => rpc('join', { p_code: code, p_name: name });
 /** Zieht eine Einladung zurück, die niemand mehr braucht. */

@@ -7,9 +7,10 @@ create function public.soll(n text, ok boolean) returns void language plpgsql as
 create function public.wirft(q text, m text) returns boolean language plpgsql as $$ begin execute q; return false; exception when others then return sqlerrm like '%' || m || '%'; end $$;
 create table public.s (k text primary key, v jsonb); grant all on public.s to anon;
 set role anon;
-insert into s values ('a', duel_new(E'  Mia\n<b>  lange lange Namen ', 5, 3, 'w'));
+insert into s values ('a', duel_new(E'  Mia\n<b>  lange lange Namen ', 300, 3, 'w'));
 select soll('Code und Schlüssel', (select v->>'code' ~ '^[A-Z2-9]{6}$' and v ? 'key' and v->>'state' = 'open' and v->>'me' = 'w' from s where k = 'a'));
-select soll('Vorschau', duel_peek(lower((select v->>'code' from s where k = 'a'))) @> '{"foe":"Mia <b> lange la","me":"b","base":5,"inc":3}');
+select soll('Vorschau', duel_peek(lower((select v->>'code' from s where k = 'a'))) @> '{"foe":"Mia <b> lange la","me":"b","secs":300,"inc":3}');
+select soll('Zeiten außerhalb abgelehnt', wirft('select public.duel_new(null, 9, 0, null)', 'bad') and wirft('select public.duel_new(null, 60, 181, null)', 'bad') and wirft('select public.duel_new(null, null, 0, null)', 'bad'));
 select soll('Vorschau verrät keinen Schlüssel', not duel_peek((select v->>'code' from s where k = 'a')) ? 'key');
 insert into s values ('b', duel_join((select v->>'code' from s where k = 'a'), ''));
 select soll('beigetreten', (select v->>'state' = 'live' and v->>'me' = 'b' and v->'foe' = '"Mia <b> lange la"' from s where k = 'b'));
@@ -39,7 +40,7 @@ insert into s select 'c', jsonb_build_object('id', duel_act(pg_temp.i('a'), pg_t
 select soll('Revanche mit getauschten Farben', duel_get(pg_temp.i('c'), pg_temp.k('b')) @> '{"me":"w","state":"live","moves":[],"foe":"Mia <b> lange la"}');
 select soll('Matt', duel_move(pg_temp.i('c'), pg_temp.k('b'), 0, 'e2e4', 'mate') @> '{"state":"over","result":"w","why":"mate"}');
 select soll('Tabelle nicht lesbar', wirft('select * from public.duels', 'permission denied') and wirft('select public.duel_view(null::public.duels, ''w'')', 'permission denied'));
-reset role; update duels set touched = now() - interval '2 days'; set role anon; select duel_new('x', 3, 0, null); reset role;
+reset role; update duels set touched = now() - interval '2 days'; set role anon; select duel_new('x', 180, 0, null); reset role;
 select soll('alte Partien gelöscht', (select count(*) from duels) = 1);
-insert into duels (base, inc, ms_w, ms_b) select 1, 0, 1, 1 from generate_series(1, 60); set role anon;
-select soll('Bremse gegen Massen', wirft('select public.duel_new(null, 5, 0, null)', 'busy'));
+insert into duels (secs, inc, ms_w, ms_b) select 1, 0, 1, 1 from generate_series(1, 60); set role anon;
+select soll('Bremse gegen Massen', wirft('select public.duel_new(null, 300, 0, null)', 'busy'));
