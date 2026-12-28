@@ -2,7 +2,7 @@
 const out = [], ok = (n, v) => out.push((v ? 'ok   ' : 'FAIL ') + n), wait = ms => new Promise(r => setTimeout(r, ms)), $ = s => document.querySelector(s);
 const until = async (f, ms = 20000) => { for (const end = Date.now() + ms; Date.now() < end; await wait(100)) { const v = await f(); if (v) return v; } return null; };
 const errs = []; addEventListener('error', e => errs.push(e.message)); addEventListener('unhandledrejection', e => errs.push(String(e.reason)));
-const to = async h => { location.hash = h; await wait(900); };
+const to = async h => { location.hash = h; await wait(900); await until(() => !document.documentElement.dataset.nav); }; // solange die Seite überblendet, kommt kein Tippen an
 try {
   if (localStorage.getItem('check')) { ok('Fortschritt übersteht den Neustart', JSON.parse(localStorage.getItem('pu.game')).moves.length >= 2); await to('game'); return out.join('\n'); }
   await wait(1500); ok('Start wird gezeigt', $('#app').children.length > 0); ok('App-Hülle ist da', !!window.iOSApp);
