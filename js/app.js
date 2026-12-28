@@ -10,10 +10,11 @@ import { stage, count } from './motion.js';
 import * as P from './puzzles.js';
 import * as Q from './queens.js';
 import { pack, unpack, merge } from './backup.js';
-import { VAL, brilliant, chance, evaluate, judge, look, one, report, praise, punish } from './review.js';
+import { VAL, brilliant, chance, evaluate, judge, look, one, report, praise, punish, refute } from './review.js';
 import * as A from './account.js';
 import { advice, flipped, nudge, quiet } from './coach.js';
 import * as D from './duel.js';
+import * as B from './book.js';
 
 const app = $('#app'), nav = $('#nav');
 let screen = 0; // zählt Bildschirmwechsel, damit verspätete Aktionen alter Bildschirme nichts tun
@@ -86,11 +87,11 @@ function account() {
 }
 function privacy() {
   const p = (h, x) => `<h3>${h}</h3><p>${x}</p>`;
-  app.innerHTML = top(t('Datenschutz', 'Privacy'), A.enabled ? 'account' : 'settings') + `<div class="set prose">${p(t('Ohne Konto', 'Without an account'), t('Dein Fortschritt liegt nur auf deinem Gerät. Es gibt keine Werbung und kein Tracking.', 'Your progress is stored only on your device. There are no ads and no tracking.'))}${p(t('Mit Konto', 'With an account'), t('Gespeichert werden deine E-Mail-Adresse und dein Fortschritt: Wertung, gelöste Rätsel und Lektionen, Partien gegen Bots. Meldest du dich mit Google an, übermittelt Google zusätzlich deinen Namen und dein Profilbild. Pawn Up zeigt beides nirgends an.', 'We store your email address and your progress: rating, solved puzzles and lessons, games against bots. If you sign in with Google, Google also passes on your name and profile picture. Pawn Up does not show either anywhere.'))}${p(t('1v1 gegen Freunde', '1v1 with friends'), t('Dafür brauchst du kein Konto. Auf den Server kommen nur die Namen, die ihr eingebt, die Züge und die Zeiten der Partie. Dein Freund sieht deinen Namen. Die Partie wird spätestens am zweiten Tag nach ihrem Ende vom Server gelöscht. Auf deinem Gerät bleibt sie unter „Letzte Partien“.', 'You do not need an account. Only the names you enter, the moves and the times of the game go to the server. Your friend sees your name. The game is deleted from the server no later than the second day after it ends. On your device it stays under "Recent games".'))}${p(t('Wo die Daten liegen', 'Where the data is stored'), t('Bei Supabase, in einem Rechenzentrum in Frankfurt. Nur du kannst deinen Fortschritt mit deinem Konto abrufen, andere Spieler sehen nichts davon.', 'With Supabase, in a data centre in Frankfurt. Only your account can access your progress, other players see none of it.'))}${p(t('Andere Dienste', 'Other services'), t('Aufgaben kommen von Lichess, die Website und Updates von GitHub. Meldest du dich mit einem Code an, verschickt Gmail von Google die E-Mail. Diese Dienste und Supabase sehen dabei technisch bedingt deine IP-Adresse.', 'Puzzles come from Lichess, the website and updates from GitHub. If you sign in with a code, the email is sent through Gmail by Google. For technical reasons these services and Supabase see your IP address.'))}${p(t('Löschen', 'Deleting'), t('Unter „Konto“ kannst du dein Konto jederzeit löschen. E-Mail-Adresse und Fortschritt werden dann vom Server entfernt.', 'You can delete your account any time under "Account". Your email address and progress are then removed from the server.'))}${p(t('Unter 16 Jahren', 'Under 16'), t('Bitte melde dich nur an, wenn deine Eltern einverstanden sind.', 'Please only sign in if your parents agree.'))}${p(t('Fragen', 'Questions'), `${t('Schreib uns an', 'Write to us at')} <a href="mailto:pawnup.app@gmail.com">pawnup.app@gmail.com</a>.`)}</div>`;
+  app.innerHTML = top(t('Datenschutz', 'Privacy'), A.enabled ? 'account' : 'settings') + `<div class="set prose">${p(t('Ohne Konto', 'Without an account'), t('Dein Fortschritt liegt nur auf deinem Gerät. Es gibt keine Werbung und kein Tracking.', 'Your progress is stored only on your device. There are no ads and no tracking.'))}${p(t('Mit Konto', 'With an account'), t('Gespeichert werden deine E-Mail-Adresse und dein Fortschritt: Wertung, gelöste Rätsel und Lektionen, Partien und gesammelte Fehler. Meldest du dich mit Google an, übermittelt Google zusätzlich deinen Namen und dein Profilbild. Pawn Up zeigt beides nirgends an.', 'We store your email address and your progress: rating, solved puzzles and lessons, games and collected mistakes. If you sign in with Google, Google also passes on your name and profile picture. Pawn Up does not show either anywhere.'))}${p(t('1v1 gegen Freunde', '1v1 with friends'), t('Dafür brauchst du kein Konto. Auf den Server kommen nur die Namen, die ihr eingebt, die Züge und die Zeiten der Partie. Dein Freund sieht deinen Namen. Die Partie wird spätestens am zweiten Tag nach ihrem Ende vom Server gelöscht. Auf deinem Gerät bleibt sie unter „Letzte Partien“.', 'You do not need an account. Only the names you enter, the moves and the times of the game go to the server. Your friend sees your name. The game is deleted from the server no later than the second day after it ends. On your device it stays under "Recent games".'))}${p(t('Wo die Daten liegen', 'Where the data is stored'), t('Bei Supabase, in einem Rechenzentrum in Frankfurt. Nur du kannst deinen Fortschritt mit deinem Konto abrufen, andere Spieler sehen nichts davon.', 'With Supabase, in a data centre in Frankfurt. Only your account can access your progress, other players see none of it.'))}${p(t('Andere Dienste', 'Other services'), t('Aufgaben kommen von Lichess, die Website und Updates von GitHub. Meldest du dich mit einem Code an, verschickt Gmail von Google die E-Mail. Diese Dienste und Supabase sehen dabei technisch bedingt deine IP-Adresse.', 'Puzzles come from Lichess, the website and updates from GitHub. If you sign in with a code, the email is sent through Gmail by Google. For technical reasons these services and Supabase see your IP address.'))}${p(t('Löschen', 'Deleting'), t('Unter „Konto“ kannst du dein Konto jederzeit löschen. E-Mail-Adresse und Fortschritt werden dann vom Server entfernt.', 'You can delete your account any time under "Account". Your email address and progress are then removed from the server.'))}${p(t('Unter 16 Jahren', 'Under 16'), t('Bitte melde dich nur an, wenn deine Eltern einverstanden sind.', 'Please only sign in if your parents agree.'))}${p(t('Fragen', 'Questions'), `${t('Schreib uns an', 'Write to us at')} <a href="mailto:pawnup.app@gmail.com">pawnup.app@gmail.com</a>.`)}</div>`;
 }
 
 const TABS = [['home', 'home', 'Heute', 'Today'], ['puzzles', 'tactic', 'Rätsel', 'Puzzles'], ['bots', 'play', 'Spielen', 'Play'], ['learn', 'learn', 'Lernen', 'Learn'], ['settings', 'more', 'Mehr', 'More']];
-const ROUTES = { account, privacy, home, puzzles, tactics: puzzles, learn, bots, logic, daily, train, sprint, lesson, game, games: gamesList, friend, join, duel, review, queens, settings };
+const ROUTES = { account, privacy, home, puzzles, tactics: puzzles, learn, bots, logic, daily, train, sprint, lesson, game, games: gamesList, friend, join, duel, book, review, queens, settings };
 const depth = h => { const n = h.split('-')[0]; return TABS.some(x => x[0] === n) ? 0 : ['queens', 'game', 'duel', 'review'].includes(n) ? 2 : 1; };
 let at = null;
 function route() {
@@ -119,16 +120,16 @@ const flame = () => `<span class="fl" role="img" aria-label="${t(`Serie: ${strea
 const goal = p => { const n = [1, 2, 3].find(i => p.themes.includes('mateIn' + i)), w = side(p.fen) === 'w'; return n ? t(`${w ? 'Weiß' : 'Schwarz'} setzt matt in ${n === 1 ? 'einem Zug' : n + ' Zügen'}.`, `${w ? 'White' : 'Black'} mates in ${n === 1 ? 'one move' : n + ' moves'}.`) : t(`${w ? 'Weiß' : 'Schwarz'} am Zug: Finde den besten Zug.`, `${w ? 'White' : 'Black'} to move: find the best move.`); };
 async function home() {
   const my = screen, L = await lessons(); if (my !== screen) return;
-  const s = store.get('daily', null), today = s?.day === dayKey() ? s : null, g = savedGame(), dd = A.enabled ? store.get('duel', null) : null, du = dd?.id && !dd.over ? dd : null, last = games()[0], dn = store.get('lessons', []), nx = L.findIndex((_, i) => !dn.includes(i)), r = store.get('rating', 600), qs = Object.keys(store.get('queens', {})).length;
+  const s = store.get('daily', null), today = s?.day === dayKey() ? s : null, g = savedGame(), dd = A.enabled ? store.get('duel', null) : null, du = dd?.id && !dd.over ? dd : null, wt = B.stats().due, last = games()[0], dn = store.get('lessons', []), nx = L.findIndex((_, i) => !dn.includes(i)), r = store.get('rating', 600), qs = Object.keys(store.get('queens', {})).length;
   const face = ['gold', 'steel', 'copper', 'jade', 'walnut', 'marble', 'onyx'][new Date().getDay()];
   app.innerHTML = big(t('Heute', 'Today'), flame()) + `<button class="hero" data-go="daily">${pic(face, '')}<span><h2>${t('Rätsel<br>des Tages', 'Puzzle of<br>the day')}</h2><span class="soft" id="goal">${today?.state === 'won' ? t('Heute gelöst. Morgen kommt ein neues.', 'Solved. A new one comes tomorrow.') : today?.state ? t('Morgen kommt ein neues.', 'A new one comes tomorrow.') : today ? goal(today.p) : '&nbsp;'}</span><span class="btn">${today?.state ? t('Ansehen', 'View') : t('Lösen', 'Solve')}</span></span></button>
-  <div class="list">${du ? row('duel', pic('friend'), t(`Partie gegen ${esc(friendName(du.foe))}`, `Game against ${esc(friendName(du.foe))}`), t('Live weiterspielen', 'Continue live')) : ''}${g ? row('game', pic(botOf(g.bot).id), t(`Partie gegen ${botOf(g.bot).name}`, `Game against ${botOf(g.bot).name}`), t('Weiterspielen, Zug ', 'Continue, move ') + ((g.moves.length >> 1) + 1)) : last && !last.seen ? row('review-' + last.id, pic(last.bot), t('Letzte Partie analysieren', 'Review your last game'), t(`Gegen ${foeOf(last).name}`, `Against ${foeOf(last).name}`)) : last ? row('games', pic(last.bot), t('Letzte Partien', 'Recent games'), t('Ansehen und analysieren', 'View and review')) : ''}
+  <div class="list">${wt ? row('book', `<span class="th g">${icon('book')}</span>`, waitText(wt), t('Aus deinen eigenen Fehlern', 'From your own mistakes')) : ''}${du ? row('duel', pic('friend'), t(`Partie gegen ${esc(friendName(du.foe))}`, `Game against ${esc(friendName(du.foe))}`), t('Live weiterspielen', 'Continue live')) : ''}${g ? row('game', pic(botOf(g.bot).id), t(`Partie gegen ${botOf(g.bot).name}`, `Game against ${botOf(g.bot).name}`), t('Weiterspielen, Zug ', 'Continue, move ') + ((g.moves.length >> 1) + 1)) : last && !last.seen ? row('review-' + last.id, pic(last.bot), t('Letzte Partie analysieren', 'Review your last game'), t(`Gegen ${foeOf(last).name}`, `Against ${foeOf(last).name}`)) : last ? row('games', pic(last.bot), t('Letzte Partien', 'Recent games'), t('Ansehen und analysieren', 'View and review')) : ''}
   ${nx < 0 ? '' : row('lesson-' + nx, `<span class="th g">${glyph(L[nx].type)}</span>`, t('Nächste Lektion', 'Next lesson'), esc(t(L[nx].de, L[nx].en)))}
   ${row('train', `<span class="th g">${glyph('n')}</span>`, t('Taktik üben', 'Train tactics'), `${t('Deine Taktik-Wertung', 'Your tactics rating')}: ${r}`)}
   ${row('logic', `<span class="th g">${glyph('q')}</span>`, t('Damen-Rätsel', 'Queens puzzle'), t(`${qs} von 150 gelöst`, `${qs} of 150 solved`))}
   ${A.enabled && !A.session() && !store.get('acchint', false) && (games().length || dn.length || store.get('solvedN', 0) > 2) ? row('account', `<span class="th g">${icon('user')}</span>`, t('Fortschritt sichern', 'Save your progress'), t('Gleicher Stand auf allen Geräten', 'Same progress on all devices')) : ''}</div>
   <div class="foot">${btn('play', t('Spielen', 'Play'))}</div>`;
-  $('#play').onclick = () => go('bots'); links(); stage.show($('.hero img'), face);
+  store.set('bookfrom', 'home'); $('#play').onclick = () => go('bots'); links(); stage.show($('.hero img'), face);
   if (!today) { const d = await dailyPuzzle(); if (my === screen) $('#goal').textContent = goal(d.p); }
 }
 
@@ -174,11 +175,19 @@ function player(p, ev) {
     const last = i >= p.line.length - 1; let ok = u === p.line[i];
     if (!ok && last) { const c = new Chess(b.chess.fen()); c.move(parse(u)); ok = c.isCheckmate(); } // jedes Matt am Ende zählt
     if (!ok) {
-      b.locked = true; b.play(u); b.badge(u.slice(2, 4), '#E5484D', '✕'); b.shake(); sound(ev.heart ? 'heart' : 'bad'); ev.wrong(); await wait(520); if (my !== screen || over || b.revealing) return;
+      b.locked = true; const before = b.chess.fen(); b.play(u); let z = null; const off = () => my !== screen || over || b.revealing || !b.el.isConnected;
+      if (ev.free) { // Eigene Partie: Auch andere gute Züge zählen
+        const c = new Chess(before); c.move(parse(u)); try { z = await Promise.race([judge(c, c.fen(), [], search), wait(6000)]); } catch { /* ohne Stockfish zählt nur der beste Zug */ } if (off()) return;
+        if (z && chance(ev.free.cp) - chance(-z.cp) < 5) { over = true; b.badge(u.slice(2, 4), '#3DBE6B', '✓'); sound('good', 110); ev.solved(used, u); return; }
+      }
+      b.badge(u.slice(2, 4), '#E5484D', '✕'); b.shake(); sound(ev.heart ? 'heart' : 'bad'); ev.wrong(u);
+      const r = ev.explain ? Promise.race([refute(before, u, search, ev.mate, z).catch(() => null), wait(3000)]) : null; await wait(ev.explain ? 700 : 520); if (off()) return;
+      const p2 = await r; if (off()) return;
+      if (p2) { if (p2.u) { mv(p2.u); b.badge(p2.u.slice(2, 4), '#E5484D', '!'); } ev.why(p2.text); await wait(p2.u ? 1900 : 1100); if (off()) return; if (p2.u) b.undo(); }
       b.undo(); if (!b.last.length && p.last) { b.last = [p.last.slice(0, 2), p.last.slice(2, 4)]; b.mark(); } b.locked = false; return;
     }
     mv(u); i++; hinted = 0;
-    if (i >= p.line.length) { over = true; b.locked = true; b.badge(u.slice(2, 4), '#3DBE6B', '✓'); sound('good', 110); ev.solved(used); return; }
+    if (i >= p.line.length) { over = true; b.locked = true; b.badge(u.slice(2, 4), '#3DBE6B', '✓'); sound('good', 110); ev.solved(used, u); return; }
     b.badge(u.slice(2, 4), '#3DBE6B', '✓'); b.locked = true; ev.right(); await wait(480); if (my !== screen) return;
     mv(p.line[i++]); b.locked = false;
   }
@@ -192,14 +201,14 @@ function player(p, ev) {
 
 /* ---------- Rätsel ---------- */
 function puzzles() {
-  const a = store.get('angle', 'mix'), r = store.get('rating', 600), h = [...store.get('hist', []), r].slice(-30), lo = Math.min(...h), hi = Math.max(...h), days = store.get('days', {}), qs = Object.keys(store.get('queens', {})).length;
+  const a = store.get('angle', 'mix'), r = store.get('rating', 600), h = [...store.get('hist', []), r].slice(-30), lo = Math.min(...h), hi = Math.max(...h), days = store.get('days', {}), qs = Object.keys(store.get('queens', {})).length, bs = B.stats();
   const pts = h.map((v, i) => `${(h.length < 2 ? 100 : i / (h.length - 1) * 100).toFixed(1)},${(hi === lo ? 50 : 92 - (v - lo) / (hi - lo) * 84).toFixed(1)}`), mon = (new Date().getDay() + 6) % 7, wd = t('Mo Di Mi Do Fr Sa So', 'Mo Tu We Th Fr Sa Su').split(' ');
   app.innerHTML = big(t('Rätsel', 'Puzzles'), flame()) + `<div class="rate"><span><strong>${r}</strong><span class="soft">${t('Taktikwertung, Bestwert', 'Tactics rating, best')} ${store.get('best', 600)}</span></span>${h.length > 2 ? `<svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="${t('Verlauf deiner Wertung', 'Your rating history')}"><polyline points="${pts.join(' ')}" fill="none" stroke="currentColor" stroke-width="2.5" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/></svg>` : ''}</div>
   <div class="chips" role="group" aria-label="${t('Thema', 'Theme')}">${P.ANGLES.map(x => `<button data-a="${x[0]}" aria-pressed="${x[0] === a}">${t(x[1], x[2])}</button>`).join('')}</div><div class="pad">${btn('start', t('Taktik üben', 'Train tactics'))}</div>
-  <div class="list" style="margin-top:8px">${row('daily', pic('gold'), t('Rätsel des Tages', 'Puzzle of the day'), t('Fünf Herzen, jeden Tag neu', 'Five hearts, new every day'))}${row('sprint', `<span class="th g">${icon('clock')}</span>`, t('3-Minuten-Sprint', '3-minute sprint'), `${t('Rekord', 'Record')}: ${store.get('sprint', 0)}`)}${row('logic', `<span class="th g">${glyph('q')}</span>`, t('Damen-Rätsel', 'Queens puzzle'), t(`${qs} von 150 gelöst`, `${qs} of 150 solved`))}</div>
+  <div class="list" style="margin-top:8px">${row('daily', pic('gold'), t('Rätsel des Tages', 'Puzzle of the day'), t('Fünf Herzen, jeden Tag neu', 'Five hearts, new every day'))}${row('book', `<span class="th g">${icon('book')}</span>`, t('Aus deinen Fehlern', 'From your mistakes'), bs.due ? waitText(bs.due) : bs.open ? t(`${bs.open} im Heft, heute nichts dran`, `${bs.open} to learn, nothing due today`) : t('Patzer kommen als Übung wieder', 'Blunders come back as exercises'))}${row('sprint', `<span class="th g">${icon('clock')}</span>`, t('3-Minuten-Sprint', '3-minute sprint'), `${t('Rekord', 'Record')}: ${store.get('sprint', 0)}`)}${row('logic', `<span class="th g">${glyph('q')}</span>`, t('Damen-Rätsel', 'Queens puzzle'), t(`${qs} von 150 gelöst`, `${qs} of 150 solved`))}</div>
   <h3 class="sec" style="padding-bottom:12px">${t('Diese Woche', 'This week')}</h3><div class="week" style="padding-bottom:20px">${wd.map((w, i) => { const on = days[dayKey(shift(i - mon))]; return `<span class="${on ? 'on' : ''} ${i === mon ? 'now' : ''}"><i>${on ? icon('check') : ''}</i>${w}</span>`; }).join('')}</div>`;
   $$('[data-a]').forEach(b => { b.onclick = () => { store.set('angle', b.dataset.a); $$('[data-a]').forEach(x => x.setAttribute('aria-pressed', x === b)); }; });
-  $('#start').onclick = () => go('train'); links();
+  store.set('bookfrom', 'puzzles'); $('#start').onclick = () => go('train'); links();
 }
 async function train() {
   const my = screen;
@@ -212,13 +221,14 @@ async function train() {
   const next = (cls, title, sub) => { done(cls, title, sub, btn('nx', t('Nächste Aufgabe', 'Next puzzle'))); $('#nx').onclick = route; };
   ask(goal(p)); $('#under').innerHTML = `<p class="under soft">${credit(p)}</p>`;
   const pl = player(p, {
-    wrong() { rate(false); ask(t('Nicht ganz. Versuch es noch einmal.', 'Not quite. Try again.'), 'bad'); },
+    explain: true, mate: +/^mateIn(\d)/.exec(p.themes.find(x => /^mateIn\d/.test(x)) || '')?.[1] || 0,
+    wrong() { rate(false); B.fromPuzzle(p); ask(t('Nicht ganz.', 'Not quite.'), 'bad'); }, why(s) { ask(`${s} ${t('Versuch es noch einmal.', 'Try again.')}`, 'bad'); },
     right() { ask(t('Genau. Und weiter?', 'Exactly. What next?')); },
     hint() { rate(false); },
     solved(h) { if (!h) rate(true); store.set('solvedN', store.get('solvedN', 0) + 1); ask(t('Stark gelöst', 'Nicely solved')); next('good', `${t('Gelöst', 'Solved')} ${signed()}`, P.themeName(p)); },
   });
   $('#hint').onclick = () => pl.hint();
-  $('#sol').onclick = () => { rate(false); $('#dock').innerHTML = ''; ask(t('So geht es:', 'Here is how:')); pl.reveal().then(() => my === screen && next('', `${t('Lösung', 'Solution')} ${signed()}`, P.themeName(p))); };
+  $('#sol').onclick = () => { rate(false); B.fromPuzzle(p); $('#dock').innerHTML = ''; ask(t('So geht es:', 'Here is how:')); pl.reveal().then(() => my === screen && next('', `${t('Lösung', 'Solution')} ${signed()}`, P.themeName(p))); };
 }
 async function sprint() {
   const my = screen, all = await P.offline(); if (my !== screen) return;
@@ -237,6 +247,32 @@ async function sprint() {
     const pl = player(p, { wrong() { bad++; pl.board.revealing = true; nextOne(650); }, right() {}, solved() { score++; nextOne(350); } });
   };
   nextOne(0);
+}
+
+/* ---------- Fehlerheft ---------- */
+const inDays = n => n === 1 ? t('morgen', 'tomorrow') : t(`in ${n} Tagen`, `in ${n} days`);
+const waitText = n => n === 1 ? t('1 Stellung wartet', '1 position is waiting') : t(`${n} Stellungen warten`, `${n} positions are waiting`);
+async function book() {
+  const my = screen, list = B.due(), back = store.get('bookfrom', 'home'), title = t('Aus deinen Fehlern', 'From your mistakes'); if (!list.length) return rest();
+  function rest(good) {
+    const s = B.stats(), n = s.next && Math.round((new Date(s.next + 'T12:00') - new Date(dayKey() + 'T12:00')) / 864e5);
+    app.innerHTML = top(title, back) + `<div class="acct"><span class="who">${icon(s.open || good !== undefined ? 'check' : 'book')}</span><h2>${good !== undefined ? t('Für heute geschafft', 'Done for today') : s.open ? t('Heute ist nichts dran', 'Nothing due today') : t('Noch keine Fehler gesammelt', 'No mistakes collected yet')}</h2><p class="soft">${good !== undefined ? t(`${good} von ${list.length} auf Anhieb gelöst.`, `${good} of ${list.length} solved right away.`) + ' ' : ''}${s.open ? t(`Die nächste Stellung kommt ${inDays(Math.max(1, n || 1))}.`, `The next position comes ${inDays(Math.max(1, n || 1))}.`) : t('Patzer aus deinen analysierten Partien und falsch gelöste Taktikaufgaben landen hier von selbst.', 'Blunders from games you review and puzzles you get wrong are collected here automatically.')}</p>${s.open || s.learned ? `<div class="stats"><span><b>${s.open}</b>${t('im Heft', 'to learn')}</span><span><b>${s.learned}</b>${t('gelernt', 'learned')}</span></div>` : ''}${btn('ok', t('Fertig', 'Done'))}</div>`; $('#ok').onclick = () => go(back);
+  }
+  app.innerHTML = boardPage(top(title, back, '<span id="nr"></span>') + '<div class="pad"><div class="bar"><i id="pb" style="width:0"></i></div></div>', ''); let k = 0, good = 0; show();
+  function show() {
+    if (k >= list.length) { sound('lesson'); return rest(good); }
+    const x = list[k], own = x.k === 'g', n = +x.n?.at(-1) || 0; let failed = false, closed = false; $('#pb').style.width = k / list.length * 100 + '%'; $('#nr').textContent = `${k + 1}/${list.length}`;
+    const el = document.createElement('div'); el.id = 'board'; $('#board').replaceWith(el); $('#under').innerHTML = `<p class="under soft">${own ? t('Aus deiner Partie', 'From your game') : credit({ id: x.id.slice(1), rating: x.r || 0, lichess: !!x.x })}</p>`;
+    const start = own ? t(`Hier hast du <b>${local(new Chess(x.f).move(parse(x.w)).san)}</b> gespielt. Finde einen besseren Zug.`, `You played <b>${local(new Chess(x.f).move(parse(x.w)).san)}</b> here. Find a better move.`) : goal({ fen: x.f, themes: x.n ? [x.n] : [] });
+    // Schon beim ersten Fehler eintragen: Wer dann aufhört, übt die Stellung morgen noch einmal.
+    const fail = () => { if (!failed) { failed = true; B.result(x.id, false); } };
+    const end = (cls, head, text) => { if (closed) return; closed = true; let d = 1; if (!failed) { d = B.result(x.id, true); good++; } done(cls, head, [text, d ? t(`Kommt ${inDays(d)} wieder.`, `Comes back ${inDays(d)}.`) : t('Viermal gelöst: Diese Stellung hast du gelernt.', 'Solved four times: you have learned this position.')].filter(Boolean).join(' '), btn('nx', k + 1 < list.length ? t('Weiter', 'Continue') : t('Fertig', 'Done'))); $('#nx').onclick = () => { k++; show(); }; };
+    const pl = player({ fen: x.f, last: x.m || '', line: own ? x.b.slice(0, 1) : x.b }, { explain: true, mate: n, ...(own && { free: { cp: x.c } }),
+      wrong(u) { fail(); ask(own && u === x.w ? t('Das war der Zug aus der Partie.', 'That was the move from the game.') : t('Nicht ganz.', 'Not quite.'), 'bad'); }, why(s) { ask(`${s} ${t('Versuch es noch einmal.', 'Try again.')}`, 'bad'); }, right() { ask(t('Genau. Und weiter?', 'Exactly. What next?')); }, hint: fail,
+      solved(_, u) { ask(failed ? t('Jetzt sitzt es', 'Got it now') : t('Stark gelöst', 'Nicely solved')); end('good', t('Gelöst', 'Solved'), own ? praise(x.f, u, { pv: x.b, mate: x.h ?? null }) : ''); } });
+    ask(start); $('#dock').className = 'dock'; $('#dock').innerHTML = dockTools(btn('sol', t('Lösung', 'Solution'), 'alt')); $('#hint').onclick = () => pl.hint();
+    $('#sol').onclick = () => { fail(); const at = k; $('#dock').innerHTML = ''; ask(t('So geht es:', 'Here is how:')); pl.reveal().then(() => my === screen && at === k && end('', t('Lösung', 'Solution'), own ? praise(x.f, x.b[0], { pv: x.b, mate: x.h ?? null }) : '')); };
+  }
 }
 
 /* ---------- Lernen ---------- */
@@ -547,8 +583,10 @@ async function review(arg) {
     try { const E = await evaluate(g.moves, search, async i => { $('#pb').style.width = (i + 1) / (g.moves.length + 1) * 100 + '%'; if (i) b.play(g.moves[i - 1]); await wait(70); }, here); if (!E) return; g.eval = E; } catch { if (here()) ask(t('Stockfish startet auf diesem Gerät nicht.', 'Stockfish does not start on this device.'), 'bad'); return; }
     await wait(500); if (!here()) return;
   }
-  g.seen = true; R = report(g.moves, g.eval, g.me, bot.name); g.acc = R.me; store.set('games', games().map(x => x.id === g.id ? g : x)); const tip = advice(R.keys, store.get('lessons', [])), L = await lessons(); if (!here()) return; store.set('advice', tip); const wrong = R.keys.filter(x => x.bad).length; overview();
+  g.seen = true; R = report(g.moves, g.eval, g.me, bot.name, store.get('rating', 600) < 1200); const slips = collect(); g.acc = R.me; store.set('games', games().map(x => x.id === g.id ? g : x)); const tip = advice(R.all, store.get('lessons', [])), L = await lessons(); if (!here()) return; store.set('advice', tip); const wrong = R.keys.filter(x => x.bad).length; overview();
 
+  /** Die schlimmsten Patzer kommen ins Fehlerheft. */
+  function collect() { let n = 0; const c = new Chess(), at = new Map(R.slips.map(x => [x.i, x])); g.moves.forEach((u, i) => { if (at.has(i) && B.fromGame(g.id, c.fen(), g.moves[i - 1] || '', u, g.eval[i])) n++; c.move(parse(u)); }); return n; }
   function overview() {
     const n = R.curve.length - 1, X = i => i / n * 100, pts = R.curve.map((v, i) => `${X(i)},${100 - v}`).join(' ');
     app.innerHTML = top(title, 'games') + `<div class="acc"><div><strong id="acc">0</strong><span class="soft">${t('deine Genauigkeit in Prozent', 'your accuracy in percent')}</span></div><div>${pic(bot.id)}<span><b>${bot.name}</b><span class="soft" style="white-space:nowrap">${R.foe} %</span></span></div></div>
@@ -556,7 +594,7 @@ async function review(arg) {
     <p class="pad soft" style="padding-top:10px">${t('Oben stehst du besser, unten', 'You are better at the top,')} ${bot.name}${t('.', ' at the bottom.')}</p>
     <div class="list">${R.keys.map((x, i) => `<button class="row" data-k="${i}" style="min-height:58px"><i class="mk" style="background:${mark(x)[1]}">${mark(x)[2]}</i><span><b>${x.no}. ${local(x.san)}</b></span><em class="soft">${mark(x)[0]}</em>${icon('chev')}</button>`).join('') || `<p style="padding-block:14px">${t('Kein grober Fehler in dieser Partie. Stark gespielt.', 'No big mistakes in this game. Well played.')}</p>`}</div>
     <div class="list" style="padding-block:0"><button class="row" id="all" style="min-height:58px"><i class="mk" style="background:var(--lift);color:var(--ink)">${icon('play')}</i><span><b>${t('Ganze Partie ansehen', 'View the whole game')}</b></span>${icon('chev')}</button></div>
-    ${tip ? says(tip.text, `<button id="tip">${tipLabel(tip, L)}</button>`) : ''}<div class="foot">${R.keys.length ? btn('go', R.keys.length === 1 ? t('Schlüsselzug ansehen', 'See the key move') : t(`${R.keys.length} Schlüsselzüge ansehen`, `See ${R.keys.length} key moves`)) : btn('re', t('Revanche', 'Rematch'))}</div>`;
+    ${slips ? `<p class="pad soft" style="padding-block:12px">${slips === 1 ? t('Ein Patzer steht jetzt in deinem Fehlerheft und kommt morgen als Übung wieder.', 'One blunder is now in your mistake book and comes back tomorrow as an exercise.') : t(`${slips} Patzer stehen jetzt in deinem Fehlerheft und kommen morgen als Übung wieder.`, `${slips} blunders are now in your mistake book and come back tomorrow as exercises.`)}</p>` : ''}${tip ? says(tip.text, `<button id="tip">${tipLabel(tip, L)}</button>`) : ''}<div class="foot">${R.keys.length ? btn('go', R.keys.length === 1 ? t('Schlüsselzug ansehen', 'See the key move') : t(`${R.keys.length} Schlüsselzüge ansehen`, `See ${R.keys.length} key moves`)) : btn('re', t('Revanche', 'Rematch'))}</div>`;
     $('#all').onclick = () => replay(0); if (tip) $('#tip').onclick = () => follow(tip); count($('#acc'), 0, R.me); $$('[data-k]').forEach(x => { x.onclick = () => begin(+x.dataset.k); }); if ($('#go')) $('#go').onclick = () => begin(0); else $('#re').onclick = rematch;
   }
   function mark(x) { return x.bad ? x.big ? [t('Patzer', 'Blunder'), '#E5484D', '??'] : [t('Fehler', 'Mistake'), '#F08A3C', '?'] : x.shine ? [t('Brillant', 'Brilliant'), SHINE, '!!'] : [t('Stark', 'Strong'), '#3DBE6B', '★']; }
@@ -568,7 +606,7 @@ async function review(arg) {
     b = new Board($('#board'));
     const to = m => {
       const one = m === n + 1; n = m; if (one) moveSound(b.play(g.moves[n - 1])); else place(n); b.locked = true;
-      const x = R.keys.find(q => q.i === n - 1), v = Math.round(R.curve[n]);
+      const x = R.all.find(q => q.i === n - 1), v = Math.round(R.curve[n]);
       if (x) { b.badge(x.u.slice(2, 4), mark(x)[1], mark(x)[2]); if (x.bad) b.arrow(x.best, '#3DBE6B'); }
       ask(n ? `${(n + 1) >> 1}. ${local(sans[n - 1])}${x ? ': ' + mark(x)[0] : ''}<p class="soft">${x ? x.text : t(`Deine Gewinnchance: ${v} %`, `Your winning chance: ${v} %`)}</p>` : t('Tippe auf „Vor“, um die Partie abzuspielen.', 'Tap “Forward” to play through the game.'));
       $$('#mv [data-i]').forEach(q => q.toggleAttribute('aria-current', +q.dataset.i === n)); const cur = $('#mv [aria-current]'); if (cur) { cur.setAttribute('aria-current', 'true'); centre($('#mv'), cur); } else $('#mv').scrollLeft = 0;
@@ -725,7 +763,7 @@ function theme() {
 }
 /** Zweimal am Tag still nach einer neuen App-Version sehen und sie einmal anbieten. */
 if (SHELL && due()) setTimeout(() => findUpdate().then(v => {
-  update = v; if (!v || store.get('upseen', '') === v.version || /^#(game|daily|train|sprint|duel|join|friend)/.test(location.hash)) return; store.set('upseen', v.version);
+  update = v; if (!v || store.get('upseen', '') === v.version || /^#(game|daily|train|sprint|duel|join|friend|book)/.test(location.hash)) return; store.set('upseen', v.version);
   const d = sheet(`<h2>Pawn Up ${v.version}</h2><p class="soft">${esc(t(v.de, v.en))}</p>${btn('upgo', t('Zum Update', 'Go to update'))}${btn('uplater', t('Später', 'Later'), 'alt')}`); $('#upgo').onclick = () => { d.close(); go('settings'); }; $('#uplater').onclick = () => d.close();
 }).catch(() => {}), 2500);
 /** Wird wahr, sobald alle Dateien auf dem Gerät liegen. */
