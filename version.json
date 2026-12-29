@@ -1,13 +1,13 @@
 {
   "android": {
-    "version": "1.13",
-    "sha256": "bb58c6edefb2ab57cff38f389fa5be7b356f1ebde7c543a2831ee5a3879b35a1",
-    "de": "Elo-Wertung im 1v1 mit Start bei 300, getrennt nach Bullet, Blitz, Schnellschach und Varianten. Auf dem iPad ohne Statusleiste.",
-    "en": "Elo ratings for 1v1 starting at 300, separate for bullet, blitz, rapid and variants. No status bar on iPad."
+    "version": "1.14",
+    "sha256": "99275a32818f03e3b33b18179da802ad0818ed480881f9cc0baa2e0c5f083599",
+    "de": "Bei jeder Variante zeigt ein Fragezeichen in einer kurzen Demo, wie man dort gewinnt.",
+    "en": "Every variant now has a question mark with a short demo that shows how to win."
   },
   "ios": {
-    "version": "1.13",
-    "de": "Elo-Wertung im 1v1 mit Start bei 300, getrennt nach Bullet, Blitz, Schnellschach und Varianten. Auf dem iPad ohne Statusleiste.",
-    "en": "Elo ratings for 1v1 starting at 300, separate for bullet, blitz, rapid and variants. No status bar on iPad."
+    "version": "1.14",
+    "de": "Bei jeder Variante zeigt ein Fragezeichen in einer kurzen Demo, wie man dort gewinnt.",
+    "en": "Every variant now has a question mark with a short demo that shows how to win."
   }
 }

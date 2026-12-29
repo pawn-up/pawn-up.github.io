@@ -15,19 +15,19 @@
       "iconURL": "https://pawn-up.github.io/img/icon-512.png",
       "tintColor": "#C8962E",
       "category": "games",
-      "version": "1.13",
+      "version": "1.14",
       "versionDate": "2026-12-29",
-      "versionDescription": "Elo-Wertung im 1v1 mit Start bei 300, getrennt nach Bullet, Blitz, Schnellschach und Varianten. Auf dem iPad ohne Statusleiste.",
-      "downloadURL": "https://pawn-up.github.io/pawn-up.ipa?v=1.13",
-      "size": 2849372,
+      "versionDescription": "Bei jeder Variante zeigt ein Fragezeichen in einer kurzen Demo, wie man dort gewinnt.",
+      "downloadURL": "https://pawn-up.github.io/pawn-up.ipa?v=1.14",
+      "size": 2852799,
       "versions": [
         {
-          "version": "1.13",
+          "version": "1.14",
           "buildVersion": "1",
           "date": "2026-12-29",
-          "localizedDescription": "Elo-Wertung im 1v1 mit Start bei 300, getrennt nach Bullet, Blitz, Schnellschach und Varianten. Auf dem iPad ohne Statusleiste.",
-          "downloadURL": "https://pawn-up.github.io/pawn-up.ipa?v=1.13",
-          "size": 2849372,
+          "localizedDescription": "Bei jeder Variante zeigt ein Fragezeichen in einer kurzen Demo, wie man dort gewinnt.",
+          "downloadURL": "https://pawn-up.github.io/pawn-up.ipa?v=1.14",
+          "size": 2852799,
           "minOSVersion": "16.0"
         }
       ],
