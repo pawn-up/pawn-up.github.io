@@ -8,7 +8,7 @@ function start() {
     const w = URL.createObjectURL(new Blob([wasm], { type: 'application/wasm' })), j = URL.createObjectURL(new Blob([js], { type: 'text/javascript' }));
     worker = new Worker(j + '#' + encodeURIComponent(w));
     await new Promise((ok, no) => {
-      const timer = setTimeout(() => no(new Error('Stockfish: timeout')), 20000);
+      const timer = setTimeout(() => no(new Error('Stockfish: timeout')), 60000);
       worker.onerror = e => { clearTimeout(timer); no(new Error(e.message || 'Stockfish')); };
       worker.onmessage = e => { if (String(e.data).startsWith('uciok')) { clearTimeout(timer); ok(); } };
       send('uci');

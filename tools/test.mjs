@@ -302,6 +302,12 @@ const tests = {
     await p.evaluate(() => localStorage.setItem('pu.game', JSON.stringify({ bot: 'cork', me: 'w', moves: [] })));
     for (const [n, width, height] of [['hoch', 820, 1180], ['quer', 1180, 820]]) { await p.setViewportSize({ width, height }); await to(p, 'home'); await to(p, 'game'); const b = await p.locator('#board').boundingBox(), l = await p.locator('.tools').boundingBox(); ok('iPad ' + n + ': großes Brett, alles sichtbar', b.width > 600 && b.y >= 0 && b.y + b.height <= height && l.y + l.height <= height && await wide(p)); await shot(p, 'ipad-' + n); }
   },
+  async stage() {
+    const p = await open(); await p.addInitScript(() => { // der erste WebGL-Kontext geht sofort verloren und kommt später zurück
+      const get = HTMLCanvasElement.prototype.getContext; let n = 0; HTMLCanvasElement.prototype.getContext = function (k, ...a) { const g = get.call(this, k, ...a); if (/webgl/.test(k) && g && this.width === 300 && !n++) { const x = g.getExtension('WEBGL_lose_context'); x.loseContext(); setTimeout(() => x.restoreContext(), 700); } return g; };
+    });
+    await p.reload(); await p.waitForSelector('.hero'); await p.waitForTimeout(1800); ok('verlorener Grafikspeicher beim Start gibt keinen Fehler', !p.errs.length || console.log(p.errs)); await to(p, 'learn'); await to(p, 'bots'); await to(p, 'home'); await p.waitForTimeout(900); ok('danach kommt die 3D-Figur wieder', await p.locator('canvas.stage').count() === 1 && await p.locator('canvas.stage').evaluate(c => c.style.opacity === '1')); ok('keine Fehler (Bühne)', !p.errs.length || console.log(p.errs));
+  },
   async sounds() {
     const p = await open({}, false, { game: { bot: 'cork', me: 'w', moves: ['e2e4', 'e7e5', 'g1f3', 'd7d6', 'f1c4', 'c8g4', 'b1c3', 'g7g6'] } }); await p.evaluate(() => { window.S = []; const o = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (...a) { window.S.push(+this.buffer.duration.toFixed(2)); return o.apply(this, a); }; });
     await to(p, 'game'); await p.waitForTimeout(1500); await mv(p, 'f3e5'); await p.waitForSelector('.spark', { state: 'attached', timeout: 15000 }); await p.waitForTimeout(260); await shot(p, 'brilliant'); ok('Brillanter Zug wird gefeiert', /Brillant/.test(await p.textContent('#talk')) && await p.locator('.fx b').textContent() === '!!'); await p.waitForTimeout(800); const n = await p.evaluate(() => window.S); ok('Zug und Funkeln klingen verschieden', n.length >= 2 && new Set(n).size >= 2);
