@@ -15,19 +15,19 @@
       "iconURL": "https://pawn-up.github.io/img/icon-512.png",
       "tintColor": "#C8962E",
       "category": "games",
-      "version": "1.12",
+      "version": "1.13",
       "versionDate": "2026-12-29",
-      "versionDescription": "Fünf neue Spielarten im 1v1: Fog of War, Duck Chess, Atomic, Räuberschach und Horde. Die Regel steht beim Einladen dabei.",
-      "downloadURL": "https://pawn-up.github.io/pawn-up.ipa?v=1.12",
-      "size": 2846820,
+      "versionDescription": "Elo-Wertung im 1v1 mit Start bei 300, getrennt nach Bullet, Blitz, Schnellschach und Varianten. Auf dem iPad ohne Statusleiste.",
+      "downloadURL": "https://pawn-up.github.io/pawn-up.ipa?v=1.13",
+      "size": 2849372,
       "versions": [
         {
-          "version": "1.12",
+          "version": "1.13",
           "buildVersion": "1",
           "date": "2026-12-29",
-          "localizedDescription": "Fünf neue Spielarten im 1v1: Fog of War, Duck Chess, Atomic, Räuberschach und Horde. Die Regel steht beim Einladen dabei.",
-          "downloadURL": "https://pawn-up.github.io/pawn-up.ipa?v=1.12",
-          "size": 2846820,
+          "localizedDescription": "Elo-Wertung im 1v1 mit Start bei 300, getrennt nach Bullet, Blitz, Schnellschach und Varianten. Auf dem iPad ohne Statusleiste.",
+          "downloadURL": "https://pawn-up.github.io/pawn-up.ipa?v=1.13",
+          "size": 2849372,
           "minOSVersion": "16.0"
         }
       ],
