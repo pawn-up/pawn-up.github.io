@@ -49,13 +49,13 @@ create or replace function public.duel_pos(p_variant text) returns integer langu
   select case p_variant when '960' then floor(random() * 960)::integer else 518 end $$;
 -- Welche Fassung der App eine Spielart kennt. Ältere Apps schicken nichts und bekommen 0.
 create or replace function public.duel_rules(p_variant text) returns integer language sql immutable set search_path = '' as $$
-  select case p_variant when 'std' then 0 else 1 end $$;
+  select case when p_variant = 'std' then 0 when p_variant in ('960', 'hill', 'check3', 'zh') then 1 else 2 end $$;
 
 create or replace function public.duel_new(p_name text, p_secs integer, p_inc integer, p_side text, p_variant text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare d public.duels; k uuid := gen_random_uuid(); s text := p_side; c text; r bytea;
 begin
-  if p_secs is null or p_inc is null or p_secs not between 10 and 10800 or p_inc not between 0 and 180 or p_variant is null or p_variant not in ('std', '960', 'hill', 'check3', 'zh') then raise exception 'bad'; end if;
+  if p_secs is null or p_inc is null or p_secs not between 10 and 10800 or p_inc not between 0 and 180 or p_variant is null or p_variant not in ('std', '960', 'hill', 'check3', 'zh', 'atomic', 'anti', 'horde', 'duck', 'fog') then raise exception 'bad'; end if;
   delete from public.duels where touched < now() - interval '1 day';
   if (select count(*) from public.duels where made > now() - interval '1 minute') >= 60 then raise exception 'busy'; end if;
   if s not in ('w', 'b') or s is null then s := case when random() < 0.5 then 'w' else 'b' end; end if;
@@ -123,7 +123,8 @@ declare d public.duels; s text; l integer;
 begin
   select * into d from public.duels where id = p_id for update; s := public.duel_side(d, p_key);
   if s is null then raise exception 'gone'; end if;
-  if p_move is null or not (p_move ~ '^[a-h][1-8][a-h][1-8][qrbn]?$' or d.variant = 'zh' and p_move ~ '^[PNBRQ]@[a-h][1-8]$') or cardinality(d.moves) >= 1000 then raise exception 'bad'; end if;
+  if p_move is null or not (p_move ~ '^[a-h][1-8][a-h][1-8][qrbn]?$' or d.variant = 'zh' and p_move ~ '^[PNBRQ]@[a-h][1-8]$'
+    or d.variant = 'anti' and p_move ~ '^[a-h][1-8][a-h][1-8]k$' or d.variant = 'duck' and p_move ~ '^[a-h][1-8][a-h][1-8][qrbn]?[*][a-h][1-8]$') or cardinality(d.moves) >= 1000 then raise exception 'bad'; end if;
   l := public.duel_left(d, s);
   if d.state <> 'live' or public.duel_turn(d) <> s or cardinality(d.moves) <> p_n or l <= 0 then return public.duel_view(d, s); end if;
   if p_n >= 2 then l := l + d.inc * 1000; end if;
@@ -131,7 +132,7 @@ begin
     turn_at = clock_timestamp(), draw = case when draw = s then draw end, touched = now(), rev = rev + 1,
     seen_w = case s when 'w' then now() else seen_w end, seen_b = case s when 'b' then now() else seen_b end,
     state = case when p_end is null then state else 'over' end, why = left(p_end, 10),
-    result = case when p_end is null then null when p_end in ('mate', 'hill', 'checks') then s else 'd' end
+    result = case when p_end is null then null when p_end in ('mate', 'hill', 'checks', 'king', 'boom', 'horde') then s when p_end in ('stuck', 'empty') then case s when 'w' then 'b' else 'w' end else 'd' end
     where id = p_id returning * into d;
   return public.duel_view(d, s);
 end $$;

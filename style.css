@@ -118,9 +118,11 @@ main:not(:has(>#board,>.q,>.hero,>.pick))>.list{display:grid;grid-template-colum
 .bigcode{font-size:44px;font-weight:700;letter-spacing:.14em;padding:10px 0 10px .14em;font-variant-numeric:tabular-nums}.acct .btn .ic{width:21px}
 .ck{flex:none!important;font-size:24px;font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:-.02em;padding:5px 12px;border-radius:12px;background:var(--card);color:var(--soft);min-width:88px;text-align:center}.ck.run{background:var(--ink);color:var(--bg)}.ck.low{color:var(--bad)}.ck.run.low{background:#C92A2A;color:#fff}
 .acct a.btn{margin-top:0}.pl>.th.g{padding:11px;flex:none}
-.tms.two{grid-template-columns:repeat(2,1fr)}.tms.two button:first-child{grid-column:1/-1}
+.tms.two{grid-template-columns:repeat(2,1fr)}
 .board.hill .squares>:is([data-s=d4],[data-s=e4],[data-s=d5],[data-s=e5])::after{content:'';position:absolute;inset:0;border:2px solid #E8B923;background:#E8B92333;pointer-events:none}.board.hill .squares>i{position:relative}
 .chks{display:flex;gap:4px;margin-right:9px}.chks i{width:9px;height:9px;border-radius:50%;border:1.5px solid var(--soft)}.chks .on{background:var(--bad);border-color:var(--bad)}
 .pocket{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;padding:0 16px 8px;touch-action:none}.pocket button{position:relative;height:50px;border-radius:12px;background:var(--card);display:grid;place-items:center}.pocket svg{width:42px;height:42px;display:block}.pocket i{position:absolute;right:6px;top:3px;font:650 14px/1 inherit;font-family:inherit;font-style:normal;font-variant-numeric:tabular-nums}.pocket .none svg{opacity:.22}.pocket [aria-pressed=true]{box-shadow:inset 0 0 0 2.5px var(--ink)}
 .ghost{position:fixed;left:0;top:0;z-index:50;pointer-events:none}.ghost svg{width:100%;height:100%;display:block;padding:2%}.cap .x{margin:0 4px 0 6px}
 main:has(.pocket) .board{width:min(100%,calc(100dvh - 414px))}@media(min-width:1000px) and (min-height:700px) and (orientation:landscape){main:has(.pocket) .board{width:100%}}
+.squares .fog{filter:grayscale(1) brightness(.42)}.squares .fog::before{background:#5B636E8C!important}
+.blast{position:absolute;width:12.5%;height:12.5%;z-index:6;pointer-events:none}.blast>*{position:absolute;inset:-100%;border-radius:50%}.blast b{background:radial-gradient(#FFF6D0 8%,#FFC53D 30%,#F2600C 55%,#F2600C00 72%)}.blast i{border:5px solid #FFD98A}

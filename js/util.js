@@ -15,4 +15,5 @@ export const wait = ms => new Promise(r => setTimeout(r, ms));
 export const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const shift = (n, d = new Date()) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, 12); return x; };
 export const uci = m => m.from + m.to + (m.promotion || '');
-export const parse = u => ({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] });
+/** Im Duck Chess folgt nach einem Stern das Feld der Ente: e2e4*d5. */
+export const parse = u => { const [m, duck] = u.split('*'); return { from: m.slice(0, 2), to: m.slice(2, 4), promotion: m[4], ...(duck && { duck }) }; };
