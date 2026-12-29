@@ -19,7 +19,7 @@
       "versionDate": "2026-12-29",
       "versionDescription": "Fünf neue Spielarten im 1v1: Fog of War, Duck Chess, Atomic, Räuberschach und Horde. Die Regel steht beim Einladen dabei.",
       "downloadURL": "https://pawn-up.github.io/pawn-up.ipa?v=1.12",
-      "size": 2845200,
+      "size": 2845411,
       "versions": [
         {
           "version": "1.12",
@@ -27,7 +27,7 @@
           "date": "2026-12-29",
           "localizedDescription": "Fünf neue Spielarten im 1v1: Fog of War, Duck Chess, Atomic, Räuberschach und Horde. Die Regel steht beim Einladen dabei.",
           "downloadURL": "https://pawn-up.github.io/pawn-up.ipa?v=1.12",
-          "size": 2845200,
+          "size": 2845411,
           "minOSVersion": "16.0"
         }
       ],
