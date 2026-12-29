@@ -37,8 +37,13 @@ function build(type, name) {
 
 let R, scene, cam, cv, pivot, fig, cur = null, raf = 0, anims = [], vel = 0, drag = null;
 function init() {
-  if (R) return;
-  R = new T.WebGLRenderer({ antialias: true, alpha: true }); R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap; R.toneMapping = T.ACESFilmicToneMapping; R.toneMappingExposure = .72; R.setClearColor(0, 0);
+  if (R) return; let ready = false; const canvas = document.createElement('canvas');
+  // Nimmt das System den Grafikspeicher schon beim Start weg, darf die halb fertige Szene nicht wieder geweckt werden. Der nächste Aufruf fängt neu an.
+  canvas.addEventListener('webglcontextrestored', e => { if (!ready) e.stopImmediatePropagation(); });
+  try { build3d(canvas); ready = true; } catch (e) { R = null; throw e; }
+}
+function build3d(canvas) {
+  R = new T.WebGLRenderer({ canvas, antialias: true, alpha: true }); R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap; R.toneMapping = T.ACESFilmicToneMapping; R.toneMappingExposure = .72; R.setClearColor(0, 0);
   cv = R.domElement; cv.className = 'stage'; cv.setAttribute('aria-hidden', 'true');
   scene = new T.Scene(); const pm = new T.PMREMGenerator(R); scene.environment = pm.fromScene(new RoomEnvironment(), .03).texture; scene.environmentIntensity = .75; pm.dispose();
   const floor = new T.Mesh(new T.PlaneGeometry(20, 20), new T.ShadowMaterial({ opacity: .32 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);

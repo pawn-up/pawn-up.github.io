@@ -2,8 +2,8 @@
 import { URL_, KEY } from './config.js';
 import { call } from './account.js';
 
-/** Welche Spielarten diese App kann: 1 = Chess960, King of the Hill, 3-Schach, Crazyhouse. Ältere Apps kommen in solche Partien nicht hinein. */
-const RULES = 1;
+/** Welche Spielarten diese App kann: 1 = Chess960, King of the Hill, 3-Schach, Crazyhouse, 2 = dazu Atomic, Räuberschach, Horde, Duck Chess, Fog of War. Ältere Apps kommen in solche Partien nicht hinein. */
+const RULES = 2;
 const rpc = (fn, body) => call('/rest/v1/rpc/duel_' + fn, { body });
 /** 'gone' | 'full' | 'busy' | 'offline' | 'setup' | 'error' */
 export const trouble = e => ['gone', 'full', 'busy', 'update'].find(k => e.message === k) || (e.code === 'PGRST202' ? 'setup' : e.status ? 'error' : 'offline');

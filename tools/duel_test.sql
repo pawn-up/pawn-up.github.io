@@ -53,6 +53,14 @@ select soll('drittes Schach gewinnt', duel_move(pg_temp.i('y'), pg_temp.k('y'), 
 select duel_act(pg_temp.i('z'), pg_temp.k('z'), 'again');
 insert into s select 'zz', jsonb_build_object('id', duel_act(pg_temp.i('z'), pg_temp.k('zb'), 'again')->>'next');
 select soll('Revanche behält die Spielart', duel_get(pg_temp.i('zz'), pg_temp.k('zb')) @> '{"me":"w","variant":"zh"}');
+insert into s select v.v || '1', duel_new('Mia', 300, 0, 'w', v.v) from unnest(array['duck', 'anti', 'fog']) v(v);
+select soll('App 1.11 kommt nicht in die neuen Spielarten', wirft(format('select public.duel_peek(%L, 1)', (select v->>'code' from s where k = 'duck1')), 'update'));
+insert into s select v.v || '2', duel_join((select s.v->>'code' from s where k = v.v || '1'), 'Tom', 2) from unnest(array['duck', 'anti', 'fog']) v(v);
+select soll('Ente im Zug erlaubt', duel_move(pg_temp.i('duck1'), pg_temp.k('duck1'), 0, 'e2e4*d5')->'moves' = '["e2e4*d5"]');
+select soll('Ente nur im Duck Chess', wirft(format('select public.duel_move(%L, %L, 0, ''e2e4*d5'')', pg_temp.i('fog1'), pg_temp.k('fog1')), 'bad'));
+select soll('Umwandlung in König nur im Räuberschach', wirft(format('select public.duel_move(%L, %L, 0, ''a7a8k'')', pg_temp.i('fog1'), pg_temp.k('fog1')), 'bad'));
+select soll('wer alles los ist, gewinnt', duel_move(pg_temp.i('anti1'), pg_temp.k('anti1'), 0, 'a7a8k', 'empty') @> '{"result":"b","why":"empty"}');
+select soll('König geschlagen gewinnt', duel_move(pg_temp.i('fog1'), pg_temp.k('fog1'), 0, 'b5e8', 'king') @> '{"result":"w","why":"king"}');
 select soll('Tabelle nicht lesbar', wirft('select * from public.duels', 'permission denied') and wirft('select public.duel_view(null::public.duels, ''w'')', 'permission denied'));
 reset role; update duels set touched = now() - interval '2 days'; set role anon; select duel_new('x', 180, 0, null); reset role;
 select soll('alte Partien gelöscht', (select count(*) from duels) = 1);

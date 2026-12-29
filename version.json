@@ -1,13 +1,13 @@
 {
   "android": {
-    "version": "1.11",
-    "sha256": "679e9992932e3938630bf76e70bccc6e2b2f7e8f7c98b78270de8ad711c71879",
-    "de": "Neu im 1v1: Chess960, King of the Hill, 3-Schach und Crazyhouse. Such dir beim Einladen eine Spielart aus, die Regel steht dabei.",
-    "en": "New in 1v1: Chess960, King of the Hill, 3-check and Crazyhouse. Pick a variant when you invite a friend, the rule is shown right there."
+    "version": "1.12",
+    "sha256": "b0581600deed1796f4f97fa15be233c92307accc6721bd624b93fe43ecb73721",
+    "de": "Fünf neue Spielarten im 1v1: Fog of War, Duck Chess, Atomic, Räuberschach und Horde. Die Regel steht beim Einladen dabei.",
+    "en": "Five new 1v1 variants: Fog of War, Duck Chess, Atomic, Giveaway and Horde. The rule is shown when you invite a friend."
   },
   "ios": {
-    "version": "1.11",
-    "de": "Neu im 1v1: Chess960, King of the Hill, 3-Schach und Crazyhouse. Such dir beim Einladen eine Spielart aus, die Regel steht dabei.",
-    "en": "New in 1v1: Chess960, King of the Hill, 3-check and Crazyhouse. Pick a variant when you invite a friend, the rule is shown right there."
+    "version": "1.12",
+    "de": "Fünf neue Spielarten im 1v1: Fog of War, Duck Chess, Atomic, Räuberschach und Horde. Die Regel steht beim Einladen dabei.",
+    "en": "Five new 1v1 variants: Fog of War, Duck Chess, Atomic, Giveaway and Horde. The rule is shown when you invite a friend."
   }
 }

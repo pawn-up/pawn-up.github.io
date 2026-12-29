@@ -1,6 +1,6 @@
 import { Chess } from './chess.js';
 import { piece } from './art.js';
-import { t, uci } from './util.js';
+import { t, uci, parse } from './util.js';
 
 export const SHINE = '#1BA7A6';
 const FILES = 'abcdefgh', CALM = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -8,7 +8,7 @@ const FILES = 'abcdefgh', CALM = () => matchMedia('(prefers-reduced-motion: redu
  *  ahead: Farbe, die gerade nicht dran ist, aber schon vorausziehen darf (Premoves). Die Züge warten in queue, onPre() meldet jede Änderung. */
 export class Board {
   constructor(el, { onMove = () => {}, onPre = () => {} } = {}) {
-    this.el = el; this.onMove = onMove; this.onPre = onPre; this.ahead = this.by = null; this.queue = []; this.chess = new Chess(); this.flip = false; this.locked = true; this.sel = null; this.els = new Map(); this.last = []; this.hints = [];
+    this.el = el; this.onMove = onMove; this.onPre = onPre; this.ahead = this.by = null; this.queue = []; this.fog = null; this.spots = null; this.chess = new Chess(); this.flip = false; this.locked = true; this.sel = null; this.els = new Map(); this.last = []; this.hints = [];
     el.className = 'board'; el.setAttribute('role', 'application');
     el.innerHTML = '<div class="squares"></div><div class="men"></div><div class="marks"></div>';
     this.sq = el.children[0]; this.men = el.children[1]; this.marks = el.children[2];
@@ -27,7 +27,7 @@ export class Board {
     return FILES[f] + (8 - r);
   }
   set(fen, flip = false, last = '') {
-    this.chess = typeof fen === 'string' ? new Chess(fen) : fen; this.flip = flip; this.last = last ? [last.slice(0, 2), last.slice(2, 4)] : []; this.sel = null; this.hints = []; this.drag = null; this.queue = [];
+    this.chess = typeof fen === 'string' ? new Chess(fen) : fen; this.flip = flip; this.last = last ? [last.slice(0, 2), last.slice(2, 4)] : []; this.sel = null; this.hints = []; this.drag = null; this.queue = []; this.spots = null;
     this.closePromo(); this.clearFx(); this.squares(); this.men.innerHTML = ''; this.els.clear(); this.sync();
   }
   squares() {
@@ -43,6 +43,7 @@ export class Board {
   /** Was auf dem Brett zu sehen ist: die Stellung, darauf die vorgemerkten Züge. */
   shown() {
     const v = new Map(); this.chess.board().flat().forEach(p => p && v.set(p.square, p.color + p.type));
+    if (this.fog) { const see = this.chess.sees(this.fog); for (const s of [...v.keys()]) if (!see.has(s)) v.delete(s); }
     for (const u of this.queue) {
       const a = u.slice(0, 2), z = u.slice(2, 4); if (a[1] === '@') { v.set(z, this.by + a[0].toLowerCase()); continue; } const k = v.get(a), cs = k?.[1] === 'k' && this.chess.castle?.(k[0], a, z); if (cs) { v.delete(a); v.delete(cs.rook); v.set(cs.king, k); v.set(cs.to, k[0] + 'r'); continue; } if (!k || k[0] !== this.by) break; v.delete(a); v.set(z, u[4] ? k[0] + u[4] : k);
       if (k[1] === 'k' && !this.chess.castle && Math.abs(FILES.indexOf(a[0]) - FILES.indexOf(z[0])) === 2) { const h = (z[0] === 'g' ? 'h' : 'a') + a[1], r = v.get(h); if (r === k[0] + 'r') { v.delete(h); v.set((z[0] === 'g' ? 'f' : 'd') + a[1], r); } }
@@ -56,7 +57,7 @@ export class Board {
     const add = (x, y) => { if (x >= 0 && x < 8 && y > 0 && y < 9) out.push(FILES[x] + y); }, ray = (dx, dy) => { for (let i = 1; i < 8; i++) add(f + dx * i, r + dy * i); };
     if (k[1] === 'n') for (const [x, y] of [[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [-1, 2]]) add(f + x, r + y);
     if ('rq'.includes(k[1])) { ray(1, 0); ray(-1, 0); ray(0, 1); ray(0, -1); } if ('bq'.includes(k[1])) { ray(1, 1); ray(1, -1); ray(-1, 1); ray(-1, -1); }
-    if (k[1] === 'p') { add(f, r + up); add(f - 1, r + up); add(f + 1, r + up); if (r === home + up) add(f, r + 2 * up); }
+    if (k[1] === 'p') { add(f, r + up); add(f - 1, r + up); add(f + 1, r + up); if (r === home + up || this.chess.kind === 'horde' && r === home) add(f, r + 2 * up); }
     if (k[1] === 'k') { for (const x of [-1, 0, 1]) for (const y of [-1, 0, 1]) if (x || y) add(f + x, r + y); if (this.chess.castle) { if (this.chess.get(s)?.type === 'k') out.push(...this.chess.castleTo(k[0])); return out; } const c = this.chess.getCastlingRights(k[0]); if (s === 'e' + home) { if (c.k) add(6, r); if (c.q) add(2, r); } }
     return out;
   }
@@ -79,9 +80,9 @@ export class Board {
     }
     for (const e of old.values()) this.vanish(e, !!move);
     for (const [s, e] of this.els) { if (e.classList.contains('drag') && this.drag?.s === s) continue; const [x, y] = this.xy(s); e.style.transform = `translate(${x * 100}%,${y * 100}%)`; }
-    const names = { p: t('Bauer', 'pawn'), n: t('Springer', 'knight'), b: t('Läufer', 'bishop'), r: t('Turm', 'rook'), q: t('Dame', 'queen'), k: t('König', 'king') };
+    const names = { p: t('Bauer', 'pawn'), n: t('Springer', 'knight'), b: t('Läufer', 'bishop'), r: t('Turm', 'rook'), q: t('Dame', 'queen'), k: t('König', 'king'), d: t('Ente', 'duck') };
     const side = c => t(c === 'w' ? 'Weiß' : 'Schwarz', c === 'w' ? 'White' : 'Black');
-    this.el.setAttribute('aria-label', [...want].map(([s, k]) => `${side(k[0])} ${names[k[1]]} ${s}`).join(', '));
+    this.el.setAttribute('aria-label', [...want].map(([s, k]) => `${k[0] === 'x' ? '' : side(k[0]) + ' '}${names[k[1]]} ${s}`).join(', '));
     this.mark();
   }
   vanish(e, soft) { if (!soft || CALM()) { e.remove(); return; } e.classList.add('gone'); e.firstChild.animate([{ transform: 'none', opacity: 1 }, { transform: 'scale(1.18)', opacity: .9, offset: .35 }, { transform: 'scale(.3)', opacity: 0 }], { duration: 260, easing: 'ease-in' }).onfinish = () => e.remove(); }
@@ -107,17 +108,26 @@ export class Board {
   paint(e, k) { e.dataset.k = k; e.innerHTML = piece(k[1], k[0] === 'w'); }
   mark() {
     const chk = this.chess.inCheck() ? this.chess.findPiece({ type: 'k', color: this.chess.turn() })[0] : null;
-    this.onMark?.(); for (const i of this.sq.children) { const s = i.dataset.s; i.classList.toggle('sel', s === this.sel || this.hints.includes(s)); i.classList.toggle('last', this.last.includes(s)); i.classList.toggle('pre', this.queue.some(u => u.slice(0, 2) === s || u.slice(2, 4) === s)); i.classList.toggle('chk', s === chk); }
-    const v = this.sel && this.shown(); this.marks.innerHTML = this.sel ? [...new Set(this.ahead ? this.reach(this.sel) : this.chess.moves({ square: this.sel, verbose: true }).map(m => m.to))].map(s => { const [x, y] = this.xy(s); return `<i class="${v.has(s) ? 'hit' : ''}" style="left:${x * 12.5}%;top:${y * 12.5}%"></i>`; }).join('') : '';
+    const see = this.fog && this.chess.sees(this.fog); this.onMark?.(); for (const i of this.sq.children) { const s = i.dataset.s; i.classList.toggle('sel', s === this.sel || this.hints.includes(s)); i.classList.toggle('fog', !!see && !see.has(s)); i.classList.toggle('last', this.last.includes(s) && (!see || see.has(s))); i.classList.toggle('pre', this.queue.some(u => u.slice(0, 2) === s || u.slice(2, 4) === s)); i.classList.toggle('chk', s === chk); }
+    const v = this.sel && this.shown(); this.marks.innerHTML = this.spots ? this.spots.list.map(s => { const [x, y] = this.xy(s); return `<i style="left:${x * 12.5}%;top:${y * 12.5}%"></i>`; }).join('') : this.sel ? [...new Set(this.ahead ? this.reach(this.sel) : this.chess.moves({ square: this.sel, verbose: true }).map(m => m.to))].map(s => { const [x, y] = this.xy(s); return `<i class="${v.has(s) ? 'hit' : ''}" style="left:${x * 12.5}%;top:${y * 12.5}%"></i>`; }).join('') : '';
   }
   play(u) {
-    const m = this.chess.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] });
+    const m = this.chess.move(parse(u));
     const z = m.land || m.to; this.last = [m.from, m.to]; this.hints = []; this.clearFx();
     // Wer beim Vorausziehen gerade eine Figur hält, behält sie, solange sie noch da steht.
     if (this.sel && !(this.by && (this.sel[1] === '@' ? this.stock(this.by, this.sel[0].toLowerCase()) : this.shown().get(this.sel)?.[0] === this.by))) { this.sel = null; this.drop(); } this.sync(z === m.to ? m : { ...m, to: z });
     if (!CALM()) this.svg(z)?.animate([{ transform: m.drop ? 'scale(1.6)' : 'none' }, { transform: `scale(${m.captured ? 1.2 : 1.12})`, offset: .45 }, { transform: 'none' }], { duration: 230 });
-    if (this.chess.isCheckmate()) this.topple(this.chess.findPiece({ type: 'k', color: this.chess.turn() })[0]);
+    if (m.boom) this.blast(z); if (this.chess.isCheckmate()) this.topple(this.chess.findPiece({ type: 'k', color: this.chess.turn() })[0]);
     return m;
+  }
+  /** Lässt ein freies Feld antippen, etwa für die Ente. */
+  spot(list, done) { this.spots = { list, done }; this.sel = null; this.mark(); }
+  /** Zweiter Teil im Duck Chess: Die Ente schwimmt auf ihr neues Feld. */
+  duck(s) { this.spots = null; this.chess.quack(s); this.sync(); if (!CALM()) this.svg(s)?.animate([{ transform: 'none' }, { transform: 'translateY(-14%) rotate(-9deg)', offset: .4 }, { transform: 'rotate(6deg)', offset: .7 }, { transform: 'none' }], { duration: 420, easing: 'ease-in-out' }); }
+  /** Explosion im Atomic. */
+  blast(s) {
+    if (CALM()) return; const [x, y] = this.xy(s), d = document.createElement('div'); d.className = 'blast'; d.style.cssText = `left:${x * 12.5}%;top:${y * 12.5}%`; d.innerHTML = '<b></b><i></i>'; this.el.append(d);
+    d.firstChild.animate([{ transform: 'scale(.2)', opacity: 1 }, { transform: 'scale(1)', opacity: .95, offset: .35 }, { transform: 'scale(1.15)', opacity: 0 }], { duration: 520, easing: 'ease-out', fill: 'both' }); d.lastChild.animate([{ transform: 'scale(.3)', opacity: .9 }, { transform: 'scale(1.35)', opacity: 0 }], { duration: 640, easing: 'cubic-bezier(.1,.7,.3,1)', fill: 'both' }).onfinish = () => d.remove(); this.shake();
   }
   /** Pfeil von Feld zu Feld: Rot zeigt die Strafe, Grün den besseren Zug. */
   arrow(u, color) {
@@ -146,7 +156,7 @@ export class Board {
   finish(from, to, k) { const m = this.chess.moves({ square: from, verbose: true }).find(m => m.to === to && m.promotion === k); if (m) this.onMove(uci(m)); }
   promo(color, done) {
     const d = this.pick = document.createElement('div'); d.className = 'promo'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', t('Umwandeln in', 'Promote to'));
-    d.innerHTML = ['q', 'r', 'b', 'n'].map(k => `<button data-k="${k}" aria-label="${{ q: t('Dame', 'Queen'), r: t('Turm', 'Rook'), b: t('Läufer', 'Bishop'), n: t('Springer', 'Knight') }[k]}">${piece(k, color === 'w')}</button>`).join('');
+    d.innerHTML = (this.chess.promos || ['q', 'r', 'b', 'n']).map(k => `<button data-k="${k}" aria-label="${{ k: t('König', 'King'), q: t('Dame', 'Queen'), r: t('Turm', 'Rook'), b: t('Läufer', 'Bishop'), n: t('Springer', 'Knight') }[k]}">${piece(k, color === 'w')}</button>`).join('');
     d.addEventListener('pointerdown', e => e.stopPropagation());
     d.onclick = e => { const k = e.target.closest('button')?.dataset.k; if (!k) return; this.closePromo(); done(k); };
     this.el.append(d);
@@ -155,7 +165,7 @@ export class Board {
   down(e) {
     if (this.pick) { this.closePromo(); return; }
     if (this.locked && !this.ahead) return;
-    const s = this.at(e);
+    const s = this.at(e); if (this.spots) { if (this.spots.list.includes(s)) this.spots.done(s); return; }
     // Beim Vorausziehen wählt ein Tippen auf eine eigene Figur diese aus. Decken geht durch Ziehen.
     if (this.sel && s !== this.sel && !(this.ahead && this.own(s)) && this.try(this.sel, s)) return;
     if (!this.own(s)) { if (this.ahead && !this.sel) this.cancel(); this.sel = null; this.mark(); return; }
