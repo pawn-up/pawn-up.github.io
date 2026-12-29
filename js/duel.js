@@ -1,20 +1,33 @@
 // 1v1 gegen Freunde: Partien über den eigenen Server, ohne Konto. Der Server kennt nur Namen, Züge und Uhren.
 import { URL_, KEY } from './config.js';
 import { call } from './account.js';
+import { store } from './util.js';
 
 /** Welche Spielarten diese App kann: 1 = Chess960, King of the Hill, 3-Schach, Crazyhouse, 2 = dazu Atomic, Räuberschach, Horde, Duck Chess, Fog of War. Ältere Apps kommen in solche Partien nicht hinein. */
 const RULES = 2;
 const rpc = (fn, body) => call('/rest/v1/rpc/duel_' + fn, { body });
 /** 'gone' | 'full' | 'busy' | 'offline' | 'setup' | 'error' */
 export const trouble = e => ['gone', 'full', 'busy', 'update'].find(k => e.message === k) || (e.code === 'PGRST202' ? 'setup' : e.status ? 'error' : 'offline');
-export const create = (name, secs, inc, side, variant = 'std') => rpc('new', { p_name: name, p_secs: secs, p_inc: inc, p_side: side, p_variant: variant });
+/** Geheime Kennung für die Wertung, ohne Namen und ohne Konto. n zählt gewertete Partien: Beim Abgleich zweier Geräte gewinnt die Kennung mit mehr Partien. */
+export function player() {
+  let p = store.get('player', null); if (p?.k) return p.k; const b = crypto.getRandomValues(new Uint8Array(16)); b[6] = b[6] & 15 | 64; b[8] = b[8] & 63 | 128;
+  const h = [...b].map(x => x.toString(16).padStart(2, '0')).join(''); p = { k: h.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5'), n: 0 }; store.set('player', p); return p.k;
+}
+export const counted = () => { const k = player(), p = store.get('player', {}); store.set('player', { k, n: (p.n || 0) + 1 }); };
+export const START = 300;
+/** Eigene Wertungen je Klasse: { rapid: { elo, games, best } } */
+export const elos = () => rpc('elos', { p_player: player() });
+export const forget = () => { const p = store.get('player', null); return p?.k ? rpc('forget', { p_player: p.k }) : Promise.resolve(); };
+export const create = (name, secs, inc, side, variant = 'std', rated = true) => rpc('new', { p_name: name, p_secs: secs, p_inc: inc, p_side: side, p_variant: variant, p_player: player(), p_rated: rated });
 /** Bedenkzeiten in Sekunden und Zuschlag pro Zug, wie auf den großen Schachseiten üblich. */
 export const TIMES = { bullet: [[20, 1], [30, 0], [60, 0], [60, 1], [120, 1]], blitz: [[180, 0], [180, 2], [300, 0], [300, 2], [300, 5]], rapid: [[600, 0], [600, 5], [900, 10], [1200, 0], [1800, 0], [3600, 0]] };
 /** Gerechnet wird mit 40 Zügen: unter 3 Minuten Bullet, unter 10 Minuten Blitz, sonst Schnellschach. */
 export const kind = (secs, inc) => { const s = secs + 40 * inc; return s < 180 ? 'bullet' : s < 600 ? 'blitz' : 'rapid'; };
+/** Klasse einer Wertung: die Zeit, bei Varianten die Spielart. */
+export const cat = (secs, inc, variant) => variant && variant !== 'std' ? variant : kind(secs, inc);
 export const fits = (secs, inc) => Number.isInteger(secs) && Number.isInteger(inc) && secs >= 10 && secs <= 10800 && inc >= 0 && inc <= 180;
 export const peek = code => rpc('peek', { p_code: code, p_v: RULES });
-export const join = (code, name) => rpc('join', { p_code: code, p_name: name, p_v: RULES });
+export const join = (code, name) => rpc('join', { p_code: code, p_name: name, p_v: RULES, p_player: player() });
 /** Zieht eine Einladung zurück, die niemand mehr braucht. */
 export const drop = d => rpc('act', { p_id: d.id, p_key: d.key, p_act: 'abort' }).catch(() => {});
 export const LINK = 'https://pawn-up.github.io/#join-';
