@@ -86,7 +86,29 @@ export class Variant {
   legal() {
     if (this.list) return this.list; if (this.won()) return this.list = []; let all = this.tries(); const c = this.s.turn, e = foe(c), free = FREE.includes(this.kind);
     if (this.kind === 'anti' && all.some(m => m.x)) all = all.filter(m => m.x); if (free) return this.list = all;
-    return this.list = all.filter(m => { const { b } = this.apply(m), k = b.indexOf(c + 'k'); return this.kind === 'atomic' ? k >= 0 && (!b.includes(e + 'k') || this.safe(b, k, e)) : !this.hit(b, k, e); });
+    return this.list = all.filter(m => this.sound(m));
+  }
+  /** Steht der eigene König nach diesem Zug sicher? */
+  sound(m) { const c = this.s.turn, e = foe(c), { b } = this.apply(m), k = b.indexOf(c + 'k'); return this.kind === 'atomic' ? k >= 0 && (!b.includes(e + 'k') || this.safe(b, k, e)) : !this.hit(b, k, e); }
+  /** Für Premoves: die Felder aus want, auf die from nach mindestens einem erlaubten Zug des Gegners ziehen darf. men: die Stellung mit den schon vorgemerkten Zügen.
+   *  null, wenn der Gegner darin gar nicht ziehen kann. */
+  soon(from, want, men) {
+    const v = new Variant(this.kind), o = this.s, c = foe(o.turn), h = c === 'w' ? 0 : 56, left = new Set(want.map(ix)), out = [], drop = from[1] === '@', a = drop ? -1 : ix(from), p = from[0].toLowerCase(); let moved = false;
+    const b = o.b.map((x, i) => { const y = men.get(sq(i)) || ''; if (x !== y) moved = true; return y; }), same = i => b[i] === o.b[i], king = same(o.b.indexOf(c + 'k')),
+      base = moved ? { ...o, b, cr: { ...o.cr, [c]: o.cr[c].map(n => n !== null && king && same(h + n) ? n : null) } } : o; v.s = base; v.list = null;
+    const all = v.legal().filter(m => m.x !== 'k' || FREE.includes(this.kind)); if (!all.length) return null;
+    const look = m => { // alles, was nach dem Gegnerzug m geht, ist gefunden
+      v.s = v.apply(m); v.list = null; if (v.won()) return; let my = v.tries(); if (this.kind === 'anti' && my.some(x => x.x)) my = my.filter(x => x.x);
+      for (const x of my) if (left.has(x.z) && (drop ? x.drop && x.p === p : x.a === a && !x.drop) && (FREE.includes(this.kind) || v.sound(x))) { left.delete(x.z); out.push(sq(x.z)); }
+    };
+    for (const m of all) { look(m); v.s = base; if (!left.size) return out; }
+    // Mit vorgemerkten Zügen zieht der Gegner öfter: Zurückschlagen geht auch, wenn er dafür erst noch einen Zug braucht (e5, d4, exd4, Dxd4).
+    for (const z of left) if (!moved || b[z][0] !== c || b[z][1] === 'k') left.delete(z);
+    if (left.size) for (const m of all) {
+      v.s = base; const s2 = { ...v.apply(m), turn: base.turn, ep: -1 }; v.s = s2; v.list = null; if (s2.b.indexOf(foe(c) + 'k') < 0 && this.kind !== 'anti' && this.kind !== 'horde') continue;
+      for (const n of v.tries()) if (left.has(n.z) && n.x) { v.s = s2; if (FREE.includes(this.kind) || v.sound(n)) look(n); } if (!left.size) break;
+    }
+    return out;
   }
   /** Alle Züge, ohne zu prüfen, ob der eigene König danach im Schach steht. */
   tries() {

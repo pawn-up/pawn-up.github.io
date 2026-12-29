@@ -35,12 +35,13 @@ function build(type, name) {
   return g;
 }
 
-let R, scene, cam, cv, pivot, fig, cur = null, raf = 0, anims = [], vel = 0, drag = null;
+let wired, R, scene, cam, cv, pivot, fig, cur = null, raf = 0, anims = [], vel = 0, drag = null;
 function init() {
-  if (R) return; let ready = false; const canvas = document.createElement('canvas');
-  // Nimmt das System den Grafikspeicher schon beim Start weg, darf die halb fertige Szene nicht wieder geweckt werden. Der nächste Aufruf fängt neu an.
-  canvas.addEventListener('webglcontextrestored', e => { if (!ready) e.stopImmediatePropagation(); });
-  try { build3d(canvas); ready = true; } catch (e) { R = null; throw e; }
+  if (R) return; const canvas = document.createElement('canvas');
+  // Nimmt das System den Grafikspeicher weg (auch mitten im Start), wird die Szene verworfen: Das Standbild steht wieder da, der nächste Aufruf fängt neu an.
+  // Ein zurückgeholter Kontext wäre ohne Umgebungslicht, die Figur also schwarz.
+  canvas.addEventListener('webglcontextlost', e => { e.stopImmediatePropagation(); if (cv === canvas) { hide(); R = null; } });
+  try { build3d(canvas); } catch (e) { R = null; throw e; }
 }
 function build3d(canvas) {
   R = new T.WebGLRenderer({ canvas, antialias: true, alpha: true }); R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap; R.toneMapping = T.ACESFilmicToneMapping; R.toneMappingExposure = .72; R.setClearColor(0, 0);
@@ -49,11 +50,13 @@ function build3d(canvas) {
   const floor = new T.Mesh(new T.PlaneGeometry(20, 20), new T.ShadowMaterial({ opacity: .32 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
   const l = new T.DirectionalLight('#fff4e4', 2.6); l.position.set(-2.6, 5, 3.4); l.castShadow = true; l.shadow.mapSize.set(1024, 1024); l.shadow.radius = 9; Object.assign(l.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3 }); scene.add(l);
   cam = new T.PerspectiveCamera(24, 1, .1, 50); pivot = new T.Group(); scene.add(pivot);
-  cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, sum: 0 }; vel = 0; });
+  cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, sum: 0 }; vel = 0; }); if (!wired) { wired = true; wire(); }
+}
+function wire() {
   addEventListener('pointermove', e => { if (!drag || !fig) return; const d = e.clientX - drag.x; drag.x = e.clientX; drag.sum += Math.abs(d); if (drag.sum > 6) { vel = d * .013; fig.rotation.y += vel; run(); } });
   const up = () => { if (drag?.sum > 6) cv.dataset.dragged = Date.now(); drag = null; run(); }; addEventListener('pointerup', up); addEventListener('pointercancel', up);
   // Nach dem Drehen soll der Finger nicht auch noch den Knopf darunter auslösen
-  addEventListener('click', e => { if (Date.now() - (cv.dataset.dragged || 0) < 80 && cur?.box.contains(e.target)) { e.stopPropagation(); e.preventDefault(); } }, true);
+  addEventListener('click', e => { if (Date.now() - (cv?.dataset.dragged || 0) < 80 && cur?.box.contains(e.target)) { e.stopPropagation(); e.preventDefault(); } }, true);
 }
 const run = () => { raf ||= requestAnimationFrame(frame); };
 function frame(now) {
@@ -68,11 +71,11 @@ const bounce = k => { const n = 7.5625, d = 2.75; return k < 1 / d ? n * k * k :
 /** Legt die 3D-Figur über das Standbild img. spin: Drehung beim Erscheinen, wide: Platz zum Umfallen. */
 export function show(img, name, { spin = true, wide = false } = {}) {
   try {
-    init(); const [type, x, y, s] = CROP[name], h = HEIGHT[type], px = Math.round(img.clientWidth * Math.min(2, devicePixelRatio)); if (!px) return;
+    init(); if (R.getContext().isContextLost()) return hide(); const [type, x, y, s] = CROP[name], h = HEIGHT[type], px = Math.round(img.clientWidth * Math.min(2, devicePixelRatio)); if (!px) return;
     cam.position.set(0, h * .5 + 1.5, h * 2.75 + 1.2); cam.lookAt(0, h * .48, 0);
     if (wide) cam.setViewOffset(720, 720, 90, 40, 700, 700); else cam.setViewOffset(720, 720, x, y, s, s);
     R.setSize(px, px, false); pivot.clear(); pivot.rotation.set(0, 0, 0); pivot.position.set(0, 0, 0); fig = build(type, name); fig.rotation.y = REST(type); pivot.add(fig); anims = []; vel = 0;
-    const cs = getComputedStyle(img); Object.assign(cv.style, { position: 'absolute', left: img.offsetLeft + 'px', top: img.offsetTop + 'px', width: img.clientWidth + 'px', height: img.clientHeight + 'px', opacity: 0, zIndex: cs.zIndex === 'auto' ? 0 : cs.zIndex });
+    const cs = getComputedStyle(img); Object.assign(cv.style, { position: 'absolute', left: img.offsetLeft + 'px', top: img.offsetTop + 'px', width: img.clientWidth + 'px', height: (img.clientHeight || img.clientWidth) + 'px', opacity: 0, zIndex: cs.zIndex === 'auto' ? 0 : cs.zIndex });
     img.after(cv); cur = { img, box: img.parentElement, on: false };
     if (spin && !matchMedia('(prefers-reduced-motion: reduce)').matches) { const r = REST(type); anims.push({ ms: 1500, f: k => { fig.rotation.y = r - (1 - out(k)) * 5.2; } }); }
     run();
@@ -83,4 +86,4 @@ export function fall(delay = 350) {
   if (!cur) return; const edge = .64; fig.position.x = -edge; pivot.position.x = edge;
   setTimeout(() => { anims.push({ ms: 1150, f: k => { pivot.rotation.z = -bounce(k) * (Math.PI / 2 - .13); pivot.position.x = edge - out(k) * .95; } }); run(); }, delay);
 }
-export function hide() { cur = null; cancelAnimationFrame(raf); raf = 0; cv?.remove(); }
+export function hide() { if (cur) cur.img.style.opacity = ''; cur = null; cancelAnimationFrame(raf); raf = 0; cv?.remove(); }

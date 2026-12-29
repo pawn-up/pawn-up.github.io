@@ -1,6 +1,7 @@
 import { Chess } from './chess.js';
 import { piece } from './art.js';
 import { t, uci, parse } from './util.js';
+import { Variant } from './variants.js';
 
 export const SHINE = '#1BA7A6';
 const FILES = 'abcdefgh', CALM = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -50,7 +51,21 @@ export class Board {
     }
     return v;
   }
-  /** Felder, auf die eine Figur vorausziehen darf. Was dazwischen steht, zählt nicht, denn das kann sich noch ändern. */
+  /** Felder, auf die eine Figur vorausziehen darf: nur was nach irgendeinem erlaubten Zug des Gegners möglich ist, also auch Decken und Zurückschlagen.
+   *  Bei weiteren vorgemerkten Zügen gilt das ab der Stellung, die gerade zu sehen ist. */
+  targets(s) {
+    const key = [s, this.chess.fen(), this.fog, ...this.queue].join('|'); if (this.memo?.key === key) return this.memo.list;
+    const men = this.shown(), all = this.reach(s), open = () => all.filter(z => this.free(s, z, men)), v = this.chess.soon ? this.chess : new Variant('std', 518, this.chess.fen());
+    // Im Fog of War darf die Anzeige nichts verraten, dort zählt nur, was man selbst sieht.
+    const list = all.length ? (this.fog ? null : v.soon(s, all, men)) || open() : all; this.memo = { key, list }; return list;
+  }
+  /** Eigene Figuren bleiben stehen und versperren den Weg, fremde können noch wegziehen. */
+  free(a, z, men) {
+    if (a[1] === '@') return true; const k = men.get(a), own = s => men.get(s)?.[0] === k[0], x = FILES.indexOf(a[0]), y = +a[1], dx = FILES.indexOf(z[0]) - x, dy = z[1] - y, n = Math.max(Math.abs(dx), Math.abs(dy));
+    if (men.get(z) === k[0] + 'k') return false; if (k[1] === 'n') return true; if (k[1] === 'p' && !dx && own(z)) return false; if (k[1] === 'k' && n > 1 && own(z)) return false;
+    for (let i = 1; i < n; i++) if (own(FILES[x + Math.sign(dx) * i] + (y + Math.sign(dy) * i))) return false; return true;
+  }
+  /** Alle Felder, die zur Gangart passen, egal was im Weg steht. */
   reach(s) {
     if (s[1] === '@') { const v = this.shown(), out = []; for (const f of FILES) for (let r = 1; r < 9; r++) if (!v.has(f + r) && (s[0] !== 'P' || r > 1 && r < 8)) out.push(f + r); return out; }
     const k = this.shown().get(s), f = FILES.indexOf(s[0]), r = +s[1], out = []; if (!k) return out; const up = k[0] === 'w' ? 1 : -1, home = k[0] === 'w' ? 1 : 8;
@@ -109,7 +124,7 @@ export class Board {
   mark() {
     const chk = this.chess.inCheck() ? this.chess.findPiece({ type: 'k', color: this.chess.turn() })[0] : null;
     const see = this.fog && this.chess.sees(this.fog); this.onMark?.(); for (const i of this.sq.children) { const s = i.dataset.s; i.classList.toggle('sel', s === this.sel || this.hints.includes(s)); i.classList.toggle('fog', !!see && !see.has(s)); i.classList.toggle('last', this.last.includes(s) && (!see || see.has(s))); i.classList.toggle('pre', this.queue.some(u => u.slice(0, 2) === s || u.slice(2, 4) === s)); i.classList.toggle('chk', s === chk); }
-    const v = this.sel && this.shown(); this.marks.innerHTML = this.spots ? this.spots.list.map(s => { const [x, y] = this.xy(s); return `<i style="left:${x * 12.5}%;top:${y * 12.5}%"></i>`; }).join('') : this.sel ? [...new Set(this.ahead ? this.reach(this.sel) : this.chess.moves({ square: this.sel, verbose: true }).map(m => m.to))].map(s => { const [x, y] = this.xy(s); return `<i class="${v.has(s) ? 'hit' : ''}" style="left:${x * 12.5}%;top:${y * 12.5}%"></i>`; }).join('') : '';
+    const v = this.sel && this.shown(); this.marks.innerHTML = this.spots ? this.spots.list.map(s => { const [x, y] = this.xy(s); return `<i style="left:${x * 12.5}%;top:${y * 12.5}%"></i>`; }).join('') : this.sel ? [...new Set(this.ahead ? this.targets(this.sel) : this.chess.moves({ square: this.sel, verbose: true }).map(m => m.to))].map(s => { const [x, y] = this.xy(s); return `<i class="${v.has(s) ? 'hit' : ''}" style="left:${x * 12.5}%;top:${y * 12.5}%"></i>`; }).join('') : '';
   }
   play(u) {
     const m = this.chess.move(parse(u));
@@ -144,7 +159,7 @@ export class Board {
   own(s) { return !!s && (this.ahead ? this.shown().get(s)?.[0] === this.ahead : this.chess.get(s)?.color === this.chess.turn()); }
   try(from, to) {
     if (this.ahead) {
-      if (this.queue.length > 19 || !this.reach(from).includes(to)) return false; this.sel = null; const put = k => { if (!this.ahead) { if (this.own(from)) this.finish(from, to, k); return; } this.queue.push(from + to + k); this.sync(); this.onPre(); };
+      if (this.queue.length > 19 || !this.targets(from).includes(to)) return false; this.sel = null; const put = k => { if (!this.ahead) { if (this.own(from)) this.finish(from, to, k); return; } this.queue.push(from + to + k); this.sync(); this.onPre(); };
       if (this.shown().get(from)?.[1] === 'p' && '18'.includes(to[1])) { this.mark(); this.promo(this.ahead, put); } else put(''); return true;
     }
     const ms = this.chess.moves({ square: from, verbose: true }).filter(m => m.to === to);
