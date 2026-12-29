@@ -8,8 +8,8 @@
 	<key>CFBundleExecutable</key><string>PawnUp</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
 	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-	<key>CFBundleShortVersionString</key><string>1.13</string>
-	<key>CFBundleVersion</key><string>14</string>
+	<key>CFBundleShortVersionString</key><string>1.14</string>
+	<key>CFBundleVersion</key><string>15</string>
 	<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>de.pawnup.app</string><key>CFBundleURLSchemes</key><array><string>de.pawnup.app</string></array></dict></array>
 	<key>CFBundleDevelopmentRegion</key><string>de</string>
 	<key>CFBundleLocalizations</key><array><string>de</string><string>en</string></array>
