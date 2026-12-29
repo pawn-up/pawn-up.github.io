@@ -75,6 +75,10 @@ final class MainController: UIViewController, WKNavigationDelegate, WKScriptMess
 
     override var preferredStatusBarStyle: UIStatusBarStyle { light ? .darkContent : .lightContent }
 
+    /// Auf dem iPad wie ein Spiel im Vollbild: ohne Statusleiste, der Home-Balken blendet sich aus.
+    override var prefersStatusBarHidden: Bool { traitCollection.userInterfaceIdiom == .pad }
+    override var prefersHomeIndicatorAutoHidden: Bool { traitCollection.userInterfaceIdiom == .pad }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         let conf = WKWebViewConfiguration()

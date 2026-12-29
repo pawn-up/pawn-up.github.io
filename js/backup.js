@@ -7,7 +7,7 @@ import { trim, LEARNED } from './book.js';
 const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 const list = (v, ok) => Array.isArray(v) ? v.filter(ok) : [];
 const map = (v, key, val) => Object.fromEntries(Object.entries(v && typeof v === 'object' ? v : {}).filter(([k, x]) => key(k) && val(x)));
-export const KEYS = ['rating', 'best', 'hist', 'seen', 'solvedN', 'sprint', 'days', 'lessons', 'queens', 'beaten', 'game', 'coach', 'games', 'book', 'at'];
+export const KEYS = ['rating', 'best', 'hist', 'seen', 'solvedN', 'sprint', 'days', 'lessons', 'queens', 'beaten', 'game', 'coach', 'games', 'book', 'player', 'at'];
 
 export function pack() {
   const data = {}; for (const k of KEYS) { const v = store.get(k, null); if (v !== null) data[k] = k === 'games' ? v.map(({ id, bot, me, moves, r, name }) => ({ id, bot, me, moves, r, ...(name && { name }) })) : v; }
@@ -31,6 +31,7 @@ export function unpack(text) {
   const o = JSON.parse(text); if (o?.app !== 'pawn-up' || o.version !== 1 || !o.data) throw new Error('keine Sicherung'); const d = o.data, r = v => int(v, 100, 4000);
   const at = map(d.at, k => k === 'game' || k === 'coach', x => int(x, 1, Date.now() + 864e5));
   return {
+    player: /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(d.player?.k) && int(d.player.n, 0, 1e7) ? { k: d.player.k, n: d.player.n } : null,
     at, rating: r(d.rating) ? d.rating : 600, best: r(d.best) ? d.best : 600, solvedN: int(d.solvedN, 0, 1e7) ? d.solvedN : 0, sprint: int(d.sprint, 0, 1e4) ? d.sprint : 0,
     hist: list(d.hist, r).slice(-30), seen: list(d.seen, x => typeof x === 'string' && /^\w{1,12}$/.test(x)).slice(-600), lessons: list(d.lessons, x => int(x, 0, 99)),
     days: map(d.days, k => /^\d{4}-\d\d-\d\d$/.test(k), x => x === 1), queens: map(d.queens, k => /^\d{1,3}$/.test(k), x => int(x, 1, 1e9)), beaten: map(d.beaten, k => BOTS.some(b => b.id === k), x => x === 1), game: game(d.game), coach: int(d.coach, 0, BOTS.length - 1) ? d.coach : null, book: notes(d.book), games: list(d.games, () => true).slice(0, 50).map(x => game(x, true)).filter(Boolean),
@@ -48,6 +49,8 @@ export function merge(d, playing = false) {
   const q = { ...old('queens', {}) }; for (const k in d.queens) q[k] = Math.min(q[k] || 1e9, d.queens[k]); store.set('queens', q);
   const mine = old('games', []); store.set('games', [...mine, ...d.games.filter(x => !mine.some(y => y.id === x.id))].sort((a, b) => b.id - a.id).slice(0, 50));
   const bk = { ...old('book', {}) }; for (const k in d.book) if (!bk[k] || d.book[k].t > bk[k].t) bk[k] = d.book[k]; if (Object.keys(bk).length) store.set('book', trim(bk));
+  // Kennung für die 1v1-Wertung: Es gilt die mit mehr gewerteten Partien, bei Gleichstand auf allen Geräten dieselbe.
+  const pl = old('player', null); if (d.player && (!pl || d.player.n > pl.n || d.player.n === pl.n && d.player.k < pl.k)) store.set('player', d.player);
   // Laufende Partie und Coach-Stufe: Der neuere Stand gilt, auch wenn die Partie dort schon beendet ist.
   for (const k of ['game', 'coach']) {
     const at = old('at', {}), theirs = d.at[k] || 0, ours = at[k] || 0; if (k === 'game' && playing) continue;
