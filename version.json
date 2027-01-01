@@ -1,13 +1,13 @@
 {
   "android": {
-    "version": "1.14",
-    "sha256": "99275a32818f03e3b33b18179da802ad0818ed480881f9cc0baa2e0c5f083599",
-    "de": "Bei jeder Variante zeigt ein Fragezeichen in einer kurzen Demo, wie man dort gewinnt.",
-    "en": "Every variant now has a question mark with a short demo that shows how to win."
+    "version": "1.15",
+    "sha256": "0c1080db64b84900d07721491b4b10ed65d7eb5051483202a3ce0144dc942e92",
+    "de": "Tagespartien gegen Freunde: bis zu 14 Tage Zeit pro Zug, mehrere Partien nebeneinander und Mitteilungen, wenn du dran bist.",
+    "en": "Daily games with friends: up to 14 days per move, several games at once and notifications when it is your turn."
   },
   "ios": {
-    "version": "1.14",
-    "de": "Bei jeder Variante zeigt ein Fragezeichen in einer kurzen Demo, wie man dort gewinnt.",
-    "en": "Every variant now has a question mark with a short demo that shows how to win."
+    "version": "1.15",
+    "de": "Tagespartien gegen Freunde: bis zu 14 Tage Zeit pro Zug, mehrere Partien nebeneinander und Mitteilungen, wenn du dran bist.",
+    "en": "Daily games with friends: up to 14 days per move, several games at once and notifications when it is your turn."
   }
 }
