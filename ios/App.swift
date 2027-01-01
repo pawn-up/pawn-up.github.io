@@ -143,7 +143,7 @@ final class MainController: UIViewController, WKNavigationDelegate, WKScriptMess
     static let bridge = """
     (() => {
       const post = (k, v) => webkit.messageHandlers.app.postMessage([k, v]);
-      window.iOSApp = { save: (name, text) => post('save', [name, text]), open: () => post('open', 0), bars: light => post('bars', light), login: url => post('login', url), share: text => post('share', text), watch: json => post('watch', json) };
+      window.iOSApp = { save: (name, text) => post('save', [name, text]), open: () => post('open', 0), bars: light => post('bars', light), login: url => post('login', url), share: text => post('share', text), watch: json => post('watch', json), haptic: kind => post('haptic', kind) };
       navigator.vibrate = p => { post('vibrate', [].concat(p)); return true; };
       try { navigator.audioSession.type = 'ambient'; } catch { /* älteres iOS */ }
     })();
@@ -154,7 +154,8 @@ final class MainController: UIViewController, WKNavigationDelegate, WKScriptMess
     private var light = false
     private var saving = false
     private var login: ASWebAuthenticationSession?
-    private let tapLight = UIImpactFeedbackGenerator(style: .light), tapFirm = UIImpactFeedbackGenerator(style: .medium)
+    private let tapLight = UIImpactFeedbackGenerator(style: .light), tapFirm = UIImpactFeedbackGenerator(style: .medium), tapHard = UIImpactFeedbackGenerator(style: .rigid), tapHeavy = UIImpactFeedbackGenerator(style: .heavy), tapSoft = UIImpactFeedbackGenerator(style: .soft)
+    private let tick = UISelectionFeedbackGenerator(), notice = UINotificationFeedbackGenerator()
 
     static func code(_ contexts: Set<UIOpenURLContext>) -> String? {
         guard let url = contexts.first?.url, url.scheme == "de.pawnup.app", url.host == "join" else { return nil }
@@ -224,6 +225,7 @@ final class MainController: UIViewController, WKNavigationDelegate, WKScriptMess
         case "login": if let s = m[1] as? String, let url = URL(string: s), url.scheme == "https" { signIn(url) }
         case "share": if let text = m[1] as? String { share(text) }
         case "watch": if let text = m[1] as? String { Turns.watch(text) }
+        case "haptic": if let kind = m[1] as? String { haptic(kind) }
         case "vibrate": vibrate(m[1] as? [Double] ?? [])
         default: break
         }
@@ -249,6 +251,28 @@ final class MainController: UIViewController, WKNavigationDelegate, WKScriptMess
     }
 
     func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor { view.window ?? ASPresentationAnchor() }
+
+    /// Jedes Ereignis fühlt sich anders an. Die Namen kommen aus js/sound.js.
+    private func haptic(_ kind: String) {
+        func later(_ s: Double, _ g: UIImpactFeedbackGenerator, _ strength: CGFloat = 1) { DispatchQueue.main.asyncAfter(deadline: .now() + s) { g.impactOccurred(intensity: strength) } }
+        switch kind {
+        case "grab", "roll", "queen": tick.selectionChanged()
+        case "move": tapLight.impactOccurred()
+        case "capture": tapHard.impactOccurred()
+        case "castle": tapLight.impactOccurred(); later(0.115, tapFirm)
+        case "check": tapLight.impactOccurred(); later(0.07, tapHard)
+        case "mate": tapHeavy.impactOccurred(); later(0.12, tapHeavy, 0.7)
+        case "fall": tapHeavy.impactOccurred(); later(0.15, tapFirm, 0.6); later(0.23, tapLight, 0.4)
+        case "promote", "brilliant", "queens": tapLight.impactOccurred(intensity: 0.5); later(0.07, tapLight); later(0.14, tapFirm)
+        case "good": notice.notificationOccurred(.success)
+        case "win": notice.notificationOccurred(.success); later(0.35, tapHeavy)
+        case "bad": notice.notificationOccurred(.error)
+        case "heart": notice.notificationOccurred(.warning)
+        case "lose": tapSoft.impactOccurred()
+        case "no": tapHard.impactOccurred(intensity: 0.5)
+        default: break
+        }
+    }
 
     /// Muster wie bei navigator.vibrate: abwechselnd Dauer und Pause in Millisekunden.
     private func vibrate(_ pattern: [Double]) {

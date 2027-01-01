@@ -2,6 +2,7 @@ import { Chess } from './chess.js';
 import { piece } from './art.js';
 import { t, uci, parse } from './util.js';
 import { Variant } from './variants.js';
+import { landing, feel } from './sound.js';
 
 export const SHINE = '#1BA7A6';
 const FILES = 'abcdefgh', CALM = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -16,7 +17,7 @@ export class Board {
     el.addEventListener('pointerdown', e => this.down(e));
     el.addEventListener('pointermove', e => this.moving(e));
     el.addEventListener('pointerup', e => this.up(e));
-    el.addEventListener('pointercancel', () => this.drop());
+    for (const k of ['pointercancel', 'lostpointercapture']) el.addEventListener(k, e => { if (this.drag?.id === e.pointerId) this.drop(); });
     // Sonst landet der Klick nach dem Tippen auf einem Knopf, der gerade unter den Finger gerutscht ist.
     el.addEventListener('touchend', e => { if (!e.target.closest('.promo') && e.cancelable) e.preventDefault(); }, { passive: false });
   }
@@ -31,8 +32,13 @@ export class Board {
     this.chess = typeof fen === 'string' ? new Chess(fen) : fen; this.flip = flip; this.last = last ? [last.slice(0, 2), last.slice(2, 4)] : []; this.sel = null; this.hints = []; this.drag = null; this.queue = []; this.spots = null;
     this.closePromo(); this.clearFx(); this.squares(); this.men.innerHTML = ''; this.els.clear(); this.sync();
   }
+  /** Zeigt eine andere Stellung derselben Partie. Anders als bei set gleiten die Figuren dorthin. */
+  show(chess, last = []) {
+    if (this.drawn !== this.flip || !this.els.size) { this.set(chess, this.flip); this.last = last; this.mark(); return; }
+    this.drop(); this.chess = chess; this.last = last; this.sel = null; this.hints = []; this.queue = []; this.spots = null; this.closePromo(); this.clearFx(); this.sync();
+  }
   squares() {
-    let h = '';
+    let h = ''; this.drawn = this.flip;
     for (let i = 0; i < 64; i++) {
       const c = i % 8, r = i >> 3, f = this.flip ? 7 - c : c, k = this.flip ? r + 1 : 8 - r;
       h += `<i class="${(c + r) % 2 ? 'd' : 'l'}" data-s="${FILES[f]}${k}">${c === 0 ? `<b>${k}</b>` : ''}${r === 7 ? `<u>${FILES[f]}</u>` : ''}</i>`;
@@ -127,7 +133,7 @@ export class Board {
     const v = this.sel && this.shown(); this.marks.innerHTML = this.spots ? this.spots.list.map(s => { const [x, y] = this.xy(s); return `<i style="left:${x * 12.5}%;top:${y * 12.5}%"></i>`; }).join('') : this.sel ? [...new Set(this.ahead ? this.targets(this.sel) : this.chess.moves({ square: this.sel, verbose: true }).map(m => m.to))].map(s => { const [x, y] = this.xy(s); return `<i class="${v.has(s) ? 'hit' : ''}" style="left:${x * 12.5}%;top:${y * 12.5}%"></i>`; }).join('') : '';
   }
   play(u) {
-    const m = this.chess.move(parse(u));
+    const m = this.chess.move(parse(u)); landing(this.carried || CALM() ? 0 : 90); // Der Ton kommt, wenn die Figur aufsetzt
     const z = m.land || m.to; this.last = [m.from, m.to]; this.hints = []; this.clearFx();
     // Wer beim Vorausziehen gerade eine Figur hält, behält sie, solange sie noch da steht.
     if (this.sel && !(this.by && (this.sel[1] === '@' ? this.stock(this.by, this.sel[0].toLowerCase()) : this.shown().get(this.sel)?.[0] === this.by))) { this.sel = null; this.drop(); } this.sync(z === m.to ? m : { ...m, to: z });
@@ -180,23 +186,26 @@ export class Board {
   down(e) {
     if (this.pick) { this.closePromo(); return; }
     if (this.locked && !this.ahead) return;
+    if (this.drag && this.drag.id !== e.pointerId) return; // ein zweiter Finger stört nicht
     const s = this.at(e); if (this.spots) { if (this.spots.list.includes(s)) this.spots.done(s); return; }
     // Beim Vorausziehen wählt ein Tippen auf eine eigene Figur diese aus. Decken geht durch Ziehen.
     if (this.sel && s !== this.sel && !(this.ahead && this.own(s)) && this.try(this.sel, s)) return;
     if (!this.own(s)) { if (this.ahead && !this.sel) this.cancel(); this.sel = null; this.mark(); return; }
-    this.drag = { s, again: this.sel === s, x: e.clientX, y: e.clientY, on: false };
+    if (this.sel !== s) feel('grab'); this.drag = { s, id: e.pointerId, again: this.sel === s, x: e.clientX, y: e.clientY, on: false };
     this.sel = s; this.mark(); try { this.el.setPointerCapture(e.pointerId); } catch { /* Zeiger schon weg */ }
   }
   moving(e) {
-    const d = this.drag; if (!d || !this.els.has(d.s)) return;
+    const d = this.drag; if (!d || d.id !== e.pointerId || !this.els.has(d.s)) return;
     const b = this.el.getBoundingClientRect(), q = b.width / 8, m = this.els.get(d.s);
-    if (!d.on && Math.hypot(e.clientX - d.x, e.clientY - d.y) > q / 5) { d.on = true; m.classList.add('drag'); }
-    if (d.on) m.style.transform = `translate(${e.clientX - b.left - q / 2}px,${e.clientY - b.top - q * (e.pointerType === 'mouse' ? .5 : .95)}px) scale(${e.pointerType === 'mouse' ? 1.1 : 1.5})`;
+    if (!d.on && Math.hypot(e.clientX - d.x, e.clientY - d.y) > q / 5) { d.on = true; m.classList.add('drag'); m.classList.toggle('touch', e.pointerType !== 'mouse'); d.trace = m.cloneNode(true); d.trace.className = 'man trace'; const [x, y] = this.xy(d.s); d.trace.style.transform = `translate(${x * 100}%,${y * 100}%)`; this.men.prepend(d.trace); }
+    if (!d.on) return; m.style.transform = `translate(${e.clientX - b.left - q / 2}px,${e.clientY - b.top - q / 2}px)`; // Größe und Abstand zum Finger wachsen weich, siehe .man.drag in style.css
+    const z = this.at(e), ok = z && z !== d.s && (d.to ||= new Set(this.ahead ? this.targets(d.s) : this.chess.moves({ square: d.s, verbose: true }).map(x => x.to))).has(z); if (d.over !== (ok ? z : null)) { d.over = ok ? z : null; for (const i of this.sq.children) i.classList.toggle('over', i.dataset.s === d.over); }
   }
   up(e) {
-    const d = this.drag; if (!d) return; this.drop();
-    const s = this.at(e);
+    const d = this.drag; if (!d || d.id !== e.pointerId) return; this.drop();
+    const s = this.at(e); this.carried = d.on;
     if (d.on) { if (s !== d.s && !(s && this.try(d.s, s))) { this.sel = null; this.mark(); } } else if (d.again) { this.sel = null; this.mark(); }
+    this.carried = false;
   }
-  drop() { const d = this.drag; this.drag = null; const m = d && this.els.get(d.s); if (m) { m.classList.remove('drag'); const [x, y] = this.xy(d.s); m.style.transform = `translate(${x * 100}%,${y * 100}%)`; } }
+  drop() { const d = this.drag; this.drag = null; d?.trace?.remove(); if (d?.over) for (const i of this.sq.children) i.classList.remove('over'); const m = d && this.els.get(d.s); if (m) { m.classList.remove('drag', 'touch'); const [x, y] = this.xy(d.s); m.style.transform = `translate(${x * 100}%,${y * 100}%)`; } }
 }

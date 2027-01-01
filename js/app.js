@@ -5,8 +5,8 @@ import { VERSION, check as findUpdate, due, install } from './update.js';
 import { Board, SHINE } from './board.js';
 import { search, stop } from './engine.js';
 import { BOTS, botOf, choose, coachLevel } from './bots.js';
-import { play as sound, moveSound } from './sound.js';
-import { stage, count } from './motion.js';
+import { play as sound, playLanding, feel, moveSound } from './sound.js';
+import { stage, count, leave, swipe } from './motion.js';
 import * as P from './puzzles.js';
 import * as Q from './queens.js';
 import { pack, unpack, merge } from './backup.js';
@@ -37,12 +37,15 @@ const tool = (id, ic, label) => `<button id="${id}">${icon(ic)}${label}</button>
 const row = (dest, img, title, sub, end = '') => `<button class="row" data-go="${dest}">${img}<span><b>${title}</b><span class="soft">${sub}</span></span>${end || icon('chev')}</button>`;
 const links = () => $$('[data-go]').forEach(b => { b.onclick = () => go(b.dataset.go); });
 const ask = (text, cls = '') => { const e = $('#say'); if (e) { e.className = `ask ${cls} ${text.replace(/<[^>]*>/g, '').length > 95 ? 'long' : ''}`; e.innerHTML = `<div>${text}</div>`; } };
+/** Spielt Züge nach und liefert Stellung und letzten Zug fürs Brett. */
+const replayTo = (c, moves) => { let last = []; for (const u of moves) { const m = c.move(parse(u)); last = [m.from, m.to]; } return [c, last]; };
 const side = fen => fen.split(' ')[1];
 const boardPage = (h, dock) => `${h}<section class="ask" id="say" aria-live="polite"></section><div id="board"></div><div id="under"></div><footer class="dock" id="dock">${dock}</footer>`;
 const done = (cls, title, sub, buttons) => { const d = $('#dock'); d.className = 'dock done ' + cls; d.innerHTML = `<div><h3>${title}</h3>${sub ? `<p class="soft" style="margin-top:3px">${sub}</p>` : ''}</div><div class="pair">${buttons}</div>`; };
 function sheet(html) {
-  const d = document.createElement('dialog'); d.innerHTML = `<div class="sheet">${html}</div>`; document.body.append(d);
-  d.onclick = e => { if (e.target === d) d.close(); }; d.onclose = () => d.remove(); d.tabIndex = -1; d.showModal(); d.focus(); return d;
+  const d = document.createElement('dialog'), close = () => HTMLDialogElement.prototype.close.call(d); d.innerHTML = `<div class="sheet">${html}</div>`; document.body.append(d);
+  d.shut = close; d.close = () => { if (d.open) leave(d); close(); }; d.oncancel = () => leave(d); swipe(d);
+  d.onclick = e => { if (e.target === d && !(Date.now() - d.swiped < 80)) d.close(); }; d.onclose = () => d.remove(); d.tabIndex = -1; d.showModal(); d.focus(); return d;
 }
 
 /* ---------- Konto ---------- */
@@ -97,9 +100,11 @@ const ROUTES = { account, privacy, home, puzzles, tactics: puzzles, learn, bots,
 const depth = h => { const n = h.split('-')[0]; return TABS.some(x => x[0] === n) ? 0 : ['queens', 'game', 'duel', 'review'].includes(n) ? 2 : 1; };
 let at = null;
 function route() {
-  const h = location.hash.slice(1) || 'home', dir = at === null ? '' : depth(h) > depth(at) ? 'push' : depth(h) < depth(at) ? 'pop' : 'fade'; at = h;
+  const h = location.hash.slice(1) || 'home', from = at, dir = at === null ? '' : depth(h) > depth(at) ? 'push' : depth(h) < depth(at) ? 'pop' : 'fade'; at = h;
   if (!dir || !document.startViewTransition || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) { draw(); return; }
-  document.documentElement.dataset.nav = dir; const v = document.startViewTransition(() => Promise.race([draw(), wait(120)])); v.ready.catch(() => {}); v.finished.catch(() => {}).then(() => { if (vt === v) { vt = null; delete document.documentElement.dataset.nav; } }); vt = v;
+  // Die große Bot-Figur wandert beim Start neben den Namen und wieder zurück.
+  const bot = from === 'bots' && h === 'game' || from === 'game' && h === 'bots', big = () => $('canvas.stage') || $('#who img') || $('.pl img.th'), name = e => { if (bot && e) e.style.viewTransitionName = 'bot'; }; name(big());
+  document.documentElement.dataset.nav = dir; const v = document.startViewTransition(() => { const r = draw(); name($('#who img') || $('.pl img.th')); return Promise.race([r, wait(120)]); }); v.ready.catch(() => {}); v.finished.catch(() => {}).then(() => { if (vt === v) { vt = null; delete document.documentElement.dataset.nav; } $$('#who img,.pl img.th').forEach(e => { e.style.viewTransitionName = ''; }); }); vt = v;
 }
 let vt = null;
 // Wer schon tippt, soll nicht auf den Übergang warten: Animation beenden und den Tipp nachreichen
@@ -109,7 +114,7 @@ addEventListener('pointerdown', e => {
 }, true);
 function draw() {
   const [name, arg] = (location.hash.slice(1) || 'home').split('-');
-  screen++; cleanup?.(); cleanup = null; stop(); stage.hide(); $$('dialog').forEach(d => d.close());
+  screen++; cleanup?.(); cleanup = null; stop(); stage.hide(); $$('dialog').forEach(d => d.shut()); $$('.leave').forEach(d => d.remove());
   const f = ROUTES[name] || home; nav.hidden = !TABS.some(x => x[0] === f.name);
   nav.innerHTML = TABS.map(x => `<a href="#${x[0]}" ${x[0] === f.name ? 'aria-current="page"' : ''}>${icon(x[1])}${t(x[2], x[3])}</a>`).join('');
   document.documentElement.lang = lang(); document.documentElement.dataset.board = store.get('board', 'wood'); app.innerHTML = ''; app.scrollTop = 0; paintTurns();
@@ -353,7 +358,7 @@ function game() {
   for (const u of g.moves) c.move(parse(u));
   const mine = () => c.turn() === g.me, hist = () => c.history({ verbose: true });
   const talk = (text, color, u) => { $('#talk').innerHTML = `${color ? `<i class="dot" style="background:${color}"></i>` : ''}<span>${text}</span>${u ? `<button id="better">${t('Zeigen', 'Show')}</button>` : ''}`; };
-  const sync = () => { b.set(start, b.flip); g.moves.slice(0, view ?? undefined).forEach(u => { const m = b.chess.move(parse(u)); b.last = [m.from, m.to]; }); b.sync(); lock(); info(); };
+  const sync = () => { b.show(...replayTo(new Chess(), g.moves.slice(0, view ?? undefined))); lock(); info(); };
   const lock = () => { const shut = over || view !== null; if (shut) b.cancel(); b.mode(shut || busy || !mine(), !shut && !coached && !mine() && store.get('premove', true) ? g.me : null); }; // Mit Coach geht es ums Nachdenken, dort gibt es keine Premoves
   function info() {
     const h = hist(), at = view ?? h.length; material(b, h.slice(0, at), g.me, '#capM', coached ? null : '#capB');
@@ -413,10 +418,10 @@ function game() {
     finish('d', c.isStalemate() ? t('Patt', 'Stalemate') : c.isThreefoldRepetition() ? t('Dreimal dieselbe Stellung', 'Same position three times') : c.isInsufficientMaterial() ? t('Zu wenig Figuren zum Mattsetzen', 'Not enough pieces to give mate') : t('50 Züge ohne Schlagen oder Bauernzug', '50 moves without a capture or pawn move'));
   }
   function finish(r, why) {
-    over = true; lock(); store.set('game', null); if (g.moves.length > 5) store.set('games', [{ id: Date.now(), bot: bot.id, me: g.me, moves: g.moves, r }, ...games()].slice(0, 50)); const rung = coached && r !== 'd' && g.moves.length > 5; if (rung) store.set('coach', Math.max(0, Math.min(BOTS.length - 1, coachLevel() + (r === 'w' ? 1 : -1)))); if (r === 'w' && !coached) store.set('beaten', { ...store.get('beaten', {}), [bot.id]: 1 }); sound({ w: 'win', l: 'lose', d: 'draw' }[r], c.isCheckmate() ? 1150 : 60); info(); talk(why);
+    const firstWin = r === 'w' && !coached && !store.get('beaten', {})[bot.id]; over = true; lock(); store.set('game', null); if (g.moves.length > 5) store.set('games', [{ id: Date.now(), bot: bot.id, me: g.me, moves: g.moves, r }, ...games()].slice(0, 50)); const rung = coached && r !== 'd' && g.moves.length > 5; if (rung) store.set('coach', Math.max(0, Math.min(BOTS.length - 1, coachLevel() + (r === 'w' ? 1 : -1)))); if (r === 'w' && !coached) store.set('beaten', { ...store.get('beaten', {}), [bot.id]: 1 }); sound({ w: 'win', l: 'lose', d: 'draw' }[r], c.isCheckmate() ? 1150 : 60); info(); talk(why);
     const G = g.grades.filter(x => x != null), nxt = coached ? null : BOTS[BOTS.indexOf(bot) + 1], again = (id, me) => { store.set('game', { bot: id, me, moves: [] }); route(); };
     $('.tools').outerHTML = `<div class="dock"><div class="pair">${btn('other', t('Anderer Bot', 'Other bot'), 'alt')}${btn('re2', t('Revanche', 'Rematch'))}</div></div>`; $('#other').onclick = () => go('bots'); $('#re2').onclick = () => again(bot.id, g.me === 'w' ? 'b' : 'w');
-    setTimeout(() => { if (my !== screen) return; const d = sheet(`${pic(bot.id, '')}<h2>${r === 'w' ? t('Gewonnen', 'You won') : r === 'l' ? t('Verloren', 'You lost') : t('Remis', 'Draw')}</h2><p class="soft">${why}${rung ? '. ' + (r === 'w' ? t('Beim nächsten Mal spiele ich etwas stärker.', 'Next time I will play a little stronger.') : t('Beim nächsten Mal spiele ich etwas leichter.', 'Next time I will go a little easier.')) : ''}</p>${G.length ? `<div class="stats"><span><b>${G.filter(x => x < 2).length}</b>${t('gute Züge', 'good moves')}</span><span><b>${G.filter(x => x === 2).length}</b>${t('ungenau', 'inaccurate')}</span><span><b>${G.filter(x => x > 2).length}</b>${t('Fehler', 'mistakes')}</span></div>` : ''}${g.moves.length > 5 ? btn('ana', t('Partie analysieren', 'Review game')) : ''}<div class="pair">${btn('look', t('Partie ansehen', 'View game'), 'alt')}${btn('re', r === 'w' && nxt ? t(`Weiter zu ${nxt.name}`, `Next: ${nxt.name}`) : t('Revanche', 'Rematch'), g.moves.length > 5 ? 'alt' : '')}</div>`); stage.show(d.querySelector('img'), bot.id, { spin: r !== 'w', wide: r === 'w' }); if (r === 'w') stage.fall(); d.addEventListener('close', () => stage.hide()); d.querySelector('#look').onclick = () => d.close(); if (d.querySelector('#ana')) d.querySelector('#ana').onclick = () => { d.close(); go('review'); }; d.querySelector('#re').onclick = () => { d.close(); r === 'w' && nxt ? again(nxt.id, g.me) : again(bot.id, g.me === 'w' ? 'b' : 'w'); }; }, 700);
+    setTimeout(() => { if (my !== screen) return; const d = sheet(`${pic(bot.id, '')}${firstWin ? `<button class="link" id="tip3" hidden>${t('Halte die Figur gedrückt, um sie umzuwerfen', 'Press and hold the piece to knock it over')}</button>` : ''}<h2>${r === 'w' ? t('Gewonnen', 'You won') : r === 'l' ? t('Verloren', 'You lost') : t('Remis', 'Draw')}</h2><p class="soft">${why}${rung ? '. ' + (r === 'w' ? t('Beim nächsten Mal spiele ich etwas stärker.', 'Next time I will play a little stronger.') : t('Beim nächsten Mal spiele ich etwas leichter.', 'Next time I will go a little easier.')) : ''}</p>${G.length ? `<div class="stats"><span><b>${G.filter(x => x < 2).length}</b>${t('gute Züge', 'good moves')}</span><span><b>${G.filter(x => x === 2).length}</b>${t('ungenau', 'inaccurate')}</span><span><b>${G.filter(x => x > 2).length}</b>${t('Fehler', 'mistakes')}</span></div>` : ''}${g.moves.length > 5 ? btn('ana', t('Partie analysieren', 'Review game')) : ''}<div class="pair">${btn('look', t('Partie ansehen', 'View game'), 'alt')}${btn('re', r === 'w' && nxt ? t(`Weiter zu ${nxt.name}`, `Next: ${nxt.name}`) : t('Revanche', 'Rematch'), g.moves.length > 5 ? 'alt' : '')}</div>`); stage.show(d.querySelector('img'), bot.id, { spin: r !== 'w', wide: r === 'w' }); if (r === 'w' && firstWin) stage.hold({ feel: () => feel('roll'), done: () => { sound('fall'); d.querySelector('#tip3')?.remove(); } }).then(ok => { const x = d.querySelector('#tip3'); if (ok && x) { x.hidden = false; x.onclick = () => { x.remove(); stage.push(); }; } else if (!ok) stage.fall(); }); else if (r === 'w') stage.fall(); d.addEventListener('close', () => stage.hide()); d.querySelector('#look').onclick = () => d.close(); if (d.querySelector('#ana')) d.querySelector('#ana').onclick = () => { d.close(); go('review'); }; d.querySelector('#re').onclick = () => { d.close(); r === 'w' && nxt ? again(nxt.id, g.me) : again(bot.id, g.me === 'w' ? 'b' : 'w'); }; }, 700);
   }
   $('#prev').onclick = () => jump((view ?? g.moves.length) - 1); $('#fwd').onclick = () => jump(view + 1);
   $('#undo').onclick = () => { if (busy || over) return; do { c.undo(); g.moves.pop(); } while (g.moves.length && !mine()); g.grades.length = Math.min(g.grades.length, g.moves.length); store.set('game', g); view = null; known = null; turnNo++; stop(); sync(); talk(''); reply(); };
@@ -557,7 +562,7 @@ function duelBoard(s, me, wire, gone, keep) {
   <div class="tools">${tool('opt', 'more', t('Optionen', 'Options'))}${tool('rem', 'half', t('Remis', 'Draw'))}${tool('res', 'flag', t('Aufgeben', 'Resign'))}${tool('prev', 'left', t('Zurück', 'Back'))}${tool('fwd', 'chev', t('Vor', 'Forward'))}</div>`;
   const b = new Board($('#board'), { onMove, onPre: () => { if (!over) tell(); } }), c = V ? new Variant(V, s.pos) : new Chess(); b.flip = mineC === 'b'; if (V === 'hill') b.el.classList.add('hill'); if (zh) pocket(); if (fog) b.fog = mineC; let pend = null;
   const turn = () => c.turn(), my = () => turn() === mineC, lock = () => { const shut = over || broken || held || view !== null; if (shut) b.cancel(); b.mode(shut || !my(), !shut && !my() && !DAILY && V !== 'duck' && store.get('premove', true) ? mineC : null); };
-  const redraw = () => { pend = held = null; b.set(start(), b.flip); moves.slice(0, view ?? undefined).forEach(u => { const m = b.chess.move(parse(u)); b.last = [m.from, m.to]; }); b.sync(); lock(); info(); };
+  const redraw = () => { pend = held = null; b.show(...replayTo(V ? new Variant(V, s.pos) : new Chess(), moves.slice(0, view ?? undefined))); lock(); info(); };
   const setClock = (w, k, run) => { clock = { w, b: k, run, at: Date.now() }; }, left = x => Math.max(0, clock[x] - (clock.run === x ? Date.now() - clock.at : 0));
   /** Vorrat im Crazyhouse: antippen und dann ein Feld wählen, oder gleich aufs Brett ziehen. */
   function pocket() {
@@ -569,9 +574,9 @@ function duelBoard(s, me, wire, gone, keep) {
       $('#capB').innerHTML = [...new Set(foeBag)].map(p => { const k = foeBag.split(p).length - 1; return `<span class="${foeC}">${glyph(p)}</span>${k > 1 ? `<span class="x">${k}</span>` : ''}`; }).join(''); $('#capB').setAttribute('aria-label', [...new Set(foeBag)].map(p => `${names[p]}: ${foeBag.split(p).length - 1}`).join(', '));
     };
     const end = () => { hand?.g?.remove(); hand = null; };
-    el.onpointerdown = e => { const x = e.target.closest('button'); if (!x) return; const p = x.dataset.p, was = b.sel === p.toUpperCase() + '@'; end(); if (!b.hold(p)) return; hand = { p, was, x: e.clientX, y: e.clientY, g: null }; try { el.setPointerCapture(e.pointerId); } catch { /* Zeiger schon weg */ } };
-    el.onpointermove = e => { if (!hand) return; const q = b.el.getBoundingClientRect().width / 8; if (!hand.g && Math.hypot(e.clientX - hand.x, e.clientY - hand.y) > q / 5) { const g = hand.g = document.createElement('div'); g.className = 'ghost'; g.style.cssText = `width:${q}px;height:${q}px`; g.innerHTML = piece(hand.p, mineC === 'w'); document.body.append(g); } if (hand.g) hand.g.style.transform = `translate(${e.clientX - q / 2}px,${e.clientY - q * (e.pointerType === 'mouse' ? .5 : .95)}px) scale(${e.pointerType === 'mouse' ? 1.1 : 1.5})`; };
-    el.onpointerup = e => { if (!hand) return; const { g, was, p } = hand, from = p.toUpperCase() + '@'; end(); if (g) { const z = b.at(e); if (b.sel === from && !(z && b.try(from, z))) b.hold(null); } else if (was) b.hold(null); }; el.onpointercancel = () => { end(); b.hold(null); };
+    el.onpointerdown = e => { const x = e.target.closest('button'); if (!x || hand && hand.id !== e.pointerId) return; const p = x.dataset.p, was = b.sel === p.toUpperCase() + '@'; end(); if (!b.hold(p)) return; hand = { p, was, id: e.pointerId, x: e.clientX, y: e.clientY, g: null }; try { el.setPointerCapture(e.pointerId); } catch { /* Zeiger schon weg */ } };
+    el.onpointermove = e => { if (!hand || hand.id !== e.pointerId) return; const q = b.el.getBoundingClientRect().width / 8; if (!hand.g && Math.hypot(e.clientX - hand.x, e.clientY - hand.y) > q / 5) { const g = hand.g = document.createElement('div'); g.className = 'ghost'; g.style.cssText = `width:${q}px;height:${q}px`; g.innerHTML = piece(hand.p, mineC === 'w'); document.body.append(g); } if (hand.g) hand.g.style.transform = `translate(${e.clientX - q / 2}px,${e.clientY - q * (e.pointerType === 'mouse' ? .5 : .95)}px) scale(${e.pointerType === 'mouse' ? 1.1 : 1.5})`; };
+    el.onpointerup = e => { if (!hand || hand.id !== e.pointerId) return; const { g, was, p } = hand, from = p.toUpperCase() + '@'; end(); if (g) { const z = b.at(e); if (b.sel === from && !(z && b.try(from, z))) b.hold(null); } else if (was) b.hold(null); }; el.onpointercancel = () => { end(); b.hold(null); };
     el.onclick = e => { const x = e.target.closest('button'); if (x && !e.detail) b.hold(b.sel === x.dataset.p.toUpperCase() + '@' ? null : x.dataset.p); }; // Tastatur
   }
   function info() {
@@ -593,7 +598,7 @@ function duelBoard(s, me, wire, gone, keep) {
   function jump(n) { view = n >= moves.length ? null : Math.max(0, n); redraw(); }
   function put(u) { const m = c.move(parse(u)); if (c.wait) throw new Error('Ente fehlt'); moves.push(u); return m; }
   const endOf = () => V ? c.end() : !c.isGameOver() ? null : c.isCheckmate() ? 'mate' : c.isStalemate() ? 'stale' : c.isThreefoldRepetition() ? 'three' : c.isInsufficientMaterial() ? 'material' : 'fifty';
-  const hear = m => { if (fog && !over && m.color === foeC) sound(m.captured ? 'capture' : 'move'); else moveSound(m); };
+  const hear = m => { if (fog && !over && m.color === foeC) playLanding(m.captured ? 'capture' : 'move'); else moveSound(m); };
   function onMove(u) {
     if (sending || over || pend || held) return; const sure = DAILY && store.get('confirm', true), hold = u => { held = u; lock(); tell(); }; if (V !== 'duck') { if (!sure) return commit(u, m => { b.play(u); moveSound(m); }); moveSound(b.play(u)); return hold(u); }
     const m = b.play(u); moveSound(m); if (!b.chess.wait) return sure ? hold(u) : commit(u, () => {}); pend = u; b.spot(b.chess.ponds(), s => { pend = null; if (sure) { b.duck(s); sound('queen'); return hold(`${u}*${s}`); } commit(`${u}*${s}`, () => { b.duck(s); sound('queen'); }); }); tell();
@@ -663,7 +668,7 @@ async function review(arg) {
   const my = screen, g = arg ? games().find(x => x.id === +arg) : games()[0]; if (!g) return go('games');
   const bot = foeOf(g), start = new Chess().fen(), here = () => my === screen, title = t('Analyse', 'Review');
   let b, R, k = 0, fixed = 0, fen = '', tries = null;
-  const place = n => { b.set(start, g.me === 'b'); g.moves.slice(0, n).forEach(u => { const m = b.chess.move(parse(u)); b.last = [m.from, m.to]; }); b.sync(); fen = b.chess.fen(); b.locked = true; };
+  const place = n => { b.flip = g.me === 'b'; b.show(...replayTo(new Chess(), g.moves.slice(0, n))); fen = b.chess.fen(); b.locked = true; };
   const page = dock => { app.innerHTML = boardPage(top(title, 'games', '<span id="nr"></span>') + '<div class="pad"><div class="bar"><i id="pb" style="width:0"></i></div></div>', dock); b = new Board($('#board'), { onMove }); };
   const rematch = () => { if (bot.id === 'friend') return go('friend'); store.set('game', { bot: bot.id, me: g.me === 'w' ? 'b' : 'w', moves: [] }); go('game'); };
   if (!g.eval) { // Während Stockfish rechnet, läuft die Partie im Zeitraffer

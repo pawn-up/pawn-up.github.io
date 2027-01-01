@@ -35,7 +35,7 @@ function build(type, name) {
   return g;
 }
 
-let wired, R, scene, cam, cv, pivot, fig, cur = null, raf = 0, anims = [], vel = 0, drag = null;
+let wired, R, scene, cam, cv, pivot, fig, cur = null, raf = 0, anims = [], vel = 0, drag = null, tip = null;
 function init() {
   if (R) return; const canvas = document.createElement('canvas');
   // Nimmt das System den Grafikspeicher weg (auch mitten im Start), wird die Szene verworfen: Das Standbild steht wieder da, der nächste Aufruf fängt neu an.
@@ -50,11 +50,11 @@ function build3d(canvas) {
   const floor = new T.Mesh(new T.PlaneGeometry(20, 20), new T.ShadowMaterial({ opacity: .32 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
   const l = new T.DirectionalLight('#fff4e4', 2.6); l.position.set(-2.6, 5, 3.4); l.castShadow = true; l.shadow.mapSize.set(1024, 1024); l.shadow.radius = 9; Object.assign(l.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3 }); scene.add(l);
   cam = new T.PerspectiveCamera(24, 1, .1, 50); pivot = new T.Group(); scene.add(pivot);
-  cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, sum: 0 }; vel = 0; }); if (!wired) { wired = true; wire(); }
+  cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, sum: 0 }; vel = 0; anims = anims.filter(a => !a.spin); if (tip) { tip.on = true; run(); } }); if (!wired) { wired = true; wire(); }
 }
 function wire() {
-  addEventListener('pointermove', e => { if (!drag || !fig) return; const d = e.clientX - drag.x; drag.x = e.clientX; drag.sum += Math.abs(d); if (drag.sum > 6) { vel = d * .013; fig.rotation.y += vel; run(); } });
-  const up = () => { if (drag?.sum > 6) cv.dataset.dragged = Date.now(); drag = null; run(); }; addEventListener('pointerup', up); addEventListener('pointercancel', up);
+  addEventListener('pointermove', e => { if (!drag || !fig || tip) return; const d = e.clientX - drag.x; drag.x = e.clientX; drag.sum += Math.abs(d); if (drag.sum > 6) { vel = d * .013; fig.rotation.y += vel; run(); } });
+  const up = () => { if (tip) tip.on = false; if (drag?.sum > 6) cv.dataset.dragged = Date.now(); drag = null; run(); }; addEventListener('pointerup', up); addEventListener('pointercancel', up);
   // Nach dem Drehen soll der Finger nicht auch noch den Knopf darunter auslösen
   addEventListener('click', e => { if (Date.now() - (cv?.dataset.dragged || 0) < 80 && cur?.box.contains(e.target)) { e.stopPropagation(); e.preventDefault(); } }, true);
 }
@@ -63,8 +63,9 @@ function frame(now) {
   raf = 0; if (!cur || !cv.isConnected) { anims = []; return; }
   anims = anims.filter(a => { a.t0 ??= now; const k = Math.min(1, (now - a.t0) / a.ms); a.f(k); if (k === 1) a.end?.(); return k < 1; });
   if (!drag && Math.abs(vel) > .0004) { fig.rotation.y += vel; vel *= .955; } else if (!drag) vel = 0;
+  if (tip) tilt(now);
   R.render(scene, cam); if (!cur.on) { cur.on = true; cv.style.opacity = 1; cur.img.style.opacity = 0; }
-  if (anims.length || vel) run();
+  if (anims.length || vel || tip && (tip.on || tip.k)) run();
 }
 const out = k => 1 - (1 - k) ** 4;
 const bounce = k => { const n = 7.5625, d = 2.75; return k < 1 / d ? n * k * k : k < 2 / d ? n * (k -= 1.5 / d) * k + .75 : k < 2.5 / d ? n * (k -= 2.25 / d) * k + .9375 : n * (k -= 2.625 / d) * k + .984375; };
@@ -74,16 +75,32 @@ export function show(img, name, { spin = true, wide = false } = {}) {
     init(); if (R.getContext().isContextLost()) return hide(); const [type, x, y, s] = CROP[name], h = HEIGHT[type], px = Math.round(img.clientWidth * Math.min(2, devicePixelRatio)); if (!px) return;
     cam.position.set(0, h * .5 + 1.5, h * 2.75 + 1.2); cam.lookAt(0, h * .48, 0);
     if (wide) cam.setViewOffset(720, 720, 90, 40, 700, 700); else cam.setViewOffset(720, 720, x, y, s, s);
-    R.setSize(px, px, false); pivot.clear(); pivot.rotation.set(0, 0, 0); pivot.position.set(0, 0, 0); fig = build(type, name); fig.rotation.y = REST(type); pivot.add(fig); anims = []; vel = 0;
+    R.setSize(px, px, false); pivot.clear(); pivot.rotation.set(0, 0, 0); pivot.position.set(0, 0, 0); fig = build(type, name); fig.rotation.y = REST(type); pivot.add(fig); anims = []; vel = 0; tip = null;
     const cs = getComputedStyle(img); Object.assign(cv.style, { position: 'absolute', left: img.offsetLeft + 'px', top: img.offsetTop + 'px', width: img.clientWidth + 'px', height: (img.clientHeight || img.clientWidth) + 'px', opacity: 0, zIndex: cs.zIndex === 'auto' ? 0 : cs.zIndex });
     img.after(cv); cur = { img, box: img.parentElement, on: false };
-    if (spin && !matchMedia('(prefers-reduced-motion: reduce)').matches) { const r = REST(type); anims.push({ ms: 1500, f: k => { fig.rotation.y = r - (1 - out(k)) * 5.2; } }); }
+    if (spin && !matchMedia('(prefers-reduced-motion: reduce)').matches) { const r = REST(type); anims.push({ ms: 1500, spin: true, f: k => { fig.rotation.y = r - (1 - out(k)) * 5.2; } }); }
     run();
   } catch { cur = null; /* ohne WebGL bleibt das Standbild */ }
 }
+const EDGE = .64, LEAN = .5, FLAT = Math.PI / 2 - .13;
+const stand = () => { fig.position.x = -EDGE; pivot.position.x = EDGE; };
 /** Lässt die gezeigte Figur umkippen (Bot besiegt). */
 export function fall(delay = 350) {
-  if (!cur) return; const edge = .64; fig.position.x = -edge; pivot.position.x = edge;
-  setTimeout(() => { anims.push({ ms: 1150, f: k => { pivot.rotation.z = -bounce(k) * (Math.PI / 2 - .13); pivot.position.x = edge - out(k) * .95; } }); run(); }, delay);
+  if (!cur) return; stand(); setTimeout(() => topple(0, 1150), delay);
 }
-export function hide() { if (cur) cur.img.style.opacity = ''; cur = null; cancelAnimationFrame(raf); raf = 0; cv?.remove(); }
+function topple(from, ms, hit) {
+  if (!cur) return; let told = false;
+  anims.push({ ms, f: k => { const b = bounce(k); pivot.rotation.z = -(from + b * (FLAT - from)); pivot.position.x = EDGE - out(k) * .95; if (!told && k > .36) { told = true; hit?.(); } } }); run();
+}
+/** Gedrückt halten neigt die Figur, loslassen richtet sie wieder auf. feel() spürt man unterwegs, done() kommt beim Aufschlag. */
+export function hold({ feel, done }) { if (!cur) return false; stand(); tip = { k: 0, on: false, at: 0, step: 0, feel, done }; return true; }
+function tilt(now) {
+  const dt = Math.min(50, now - (tip.at || now)); tip.at = tip.on || tip.k ? now : 0; tip.k = Math.max(0, Math.min(1, tip.k + (tip.on ? dt / 900 : -dt / 260)));
+  const a = tip.k ** 1.6 * LEAN; pivot.rotation.z = -a; if (tip.on && tip.k >= tip.step + .125) { tip.step = tip.k; tip.feel?.(); } if (!tip.k) tip.step = 0;
+  if (tip.k === 1) { const { done } = tip; tip = null; topple(a, 900, done); }
+}
+/** Dasselbe ohne Halten, für Tastatur und Screenreader. */
+export function push() { if (!tip) return; const { done } = tip; tip = null; topple(0, 1150, done); }
+/** Abbild der Figur als einfaches Bild. */
+export function snap() { if (!cur?.on) return null; const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; R.render(scene, cam); c.getContext('2d').drawImage(cv, 0, 0); return c; }
+export function hide() { tip = null; if (cur) cur.img.style.opacity = ''; cur = null; cancelAnimationFrame(raf); raf = 0; cv?.remove(); }

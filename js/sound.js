@@ -25,6 +25,7 @@ export function render(name, rate = 44100) {
     brilliant() { wood(0, 330, .4); notes(.05, .06, [880, 1108.7, 1318.5, 1760, 2217.5], .34, .75); bell(.42, 2637, .22, 1.1); },
     start() { wood(0, 300, .42); wood(.12, 360, .46); bell(.2, 440, .2, .4); },
     win() { notes(0, .1, [523.3, 659.3, 784], .4, .7); notes(.34, 0, [523.3, 784, 1046.5], .32, 1.1); },
+    fall() { thud(0, 74, .8); wood(.015, 210, .6); wood(.15, 250, .26); wood(.23, 270, .12); },
     lose() { notes(0, .2, [392, 311.1], .36, .6); thud(.2, 82, .3); },
     draw() { notes(0, .17, [440, 440], .32, .45); },
     good() { notes(0, .085, [784, 1174.7], .34, .32); },
@@ -44,7 +45,15 @@ export function render(name, rate = 44100) {
   const fade = .02 * rate; for (let i = 0; i < out.length; i++) out[i] = Math.tanh(out[i] * .85) * Math.min(1, (out.length - i) / fade);
   return out;
 }
-const VIB = { move: 8, castle: [8, 60, 8], capture: 14, check: [12, 40, 12], mate: [30, 60, 60], promote: [10, 40, 20], brilliant: [10, 40, 10, 40, 30], good: 18, bad: [30, 40, 30], heart: [30, 40, 30], win: [20, 60, 40], queens: [20, 60, 40], queen: 8, no: 12 };
+/** Muster für Browser: abwechselnd Dauer und Pause in Millisekunden. Die Apps haben eigene, feinere Muster (haptic). */
+const VIB = { move: 8, castle: [8, 100, 10], capture: 18, check: [10, 50, 20], mate: [35, 50, 80], promote: [10, 40, 20], brilliant: [8, 40, 10, 40, 24], good: [10, 60, 20], bad: 55, heart: [45, 60, 45], win: [12, 70, 16, 70, 45], lose: 70, queens: [10, 60, 14, 60, 30], queen: 8, no: [10, 30, 10], fall: [50, 60, 16] };
+const SHELL = globalThis.Android || globalThis.iOSApp;
+/** Nur fühlen, ohne Ton. */
+export function feel(k) { if (!store.get('vib', true)) return; try { if (SHELL?.haptic) SHELL.haptic(k); else if (VIB[k]) navigator.vibrate?.(VIB[k]); } catch { /* geht hier nicht */ } }
+/** Wie lange die nächste Figur noch gleitet, bis sie aufsetzt. Ton und Vibration warten darauf. */
+let land = 0; export const landing = ms => { land = ms; };
+/** Ton für eine Figur, die gerade ihr Feld wechselt. */
+export const playLanding = k => { const d = land; land = 0; play(k, d); };
 let ctx = null; const ready = {};
 const make = k => { if (!ready[k]) { const d = render(k, ctx.sampleRate); ready[k] = ctx.createBuffer(1, d.length, ctx.sampleRate); ready[k].copyToChannel(d, 0); } return ready[k]; };
 /** Rechnet die Töne nach der ersten Berührung nach und nach aus, damit später nichts stockt. */
@@ -54,7 +63,7 @@ globalThis.addEventListener?.('pointerup', () => {
 }, { once: true });
 export function play(k, delay = 0) {
   if (delay) { setTimeout(() => play(k), delay); return; }
-  if (store.get('vib', true) && VIB[k]) try { navigator.vibrate?.(VIB[k]); } catch { /* geht hier nicht */ }
+  feel(k);
   if (!store.get('sound', true)) return;
   try {
     ctx ||= new AudioContext(); if (ctx.state !== 'running') ctx.resume();
@@ -62,4 +71,4 @@ export function play(k, delay = 0) {
     s.connect(ctx.destination); s.start();
   } catch { /* ohne Ton weiter */ }
 }
-export const moveSound = m => play(m.san.includes('#') ? 'mate' : m.san.includes('+') ? 'check' : m.promotion ? 'promote' : m.san.startsWith('O-O') ? 'castle' : m.captured ? 'capture' : 'move');
+export const moveSound = m => playLanding(m.san.includes('#') ? 'mate' : m.san.includes('+') ? 'check' : m.promotion ? 'promote' : m.san.startsWith('O-O') ? 'castle' : m.captured ? 'capture' : 'move');
