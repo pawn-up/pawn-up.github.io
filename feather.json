@@ -15,19 +15,19 @@
       "iconURL": "https://pawn-up.github.io/img/icon-512.png",
       "tintColor": "#C8962E",
       "category": "games",
-      "version": "1.15",
+      "version": "1.16",
       "versionDate": "2027-01-01",
-      "versionDescription": "Tagespartien gegen Freunde: bis zu 14 Tage Zeit pro Zug, mehrere Partien nebeneinander und Mitteilungen, wenn du dran bist.",
-      "downloadURL": "https://pawn-up.github.io/pawn-up.ipa?v=1.15",
-      "size": 2881619,
+      "versionDescription": "Figuren liegen besser am Finger, Ton und Vibration passen genau zum Aufsetzen, Fenster lassen sich wegwischen. Dazu 14 Korrekturen.",
+      "downloadURL": "https://pawn-up.github.io/pawn-up.ipa?v=1.16",
+      "size": 2887995,
       "versions": [
         {
-          "version": "1.15",
+          "version": "1.16",
           "buildVersion": "1",
           "date": "2027-01-01",
-          "localizedDescription": "Tagespartien gegen Freunde: bis zu 14 Tage Zeit pro Zug, mehrere Partien nebeneinander und Mitteilungen, wenn du dran bist.",
-          "downloadURL": "https://pawn-up.github.io/pawn-up.ipa?v=1.15",
-          "size": 2881619,
+          "localizedDescription": "Figuren liegen besser am Finger, Ton und Vibration passen genau zum Aufsetzen, Fenster lassen sich wegwischen. Dazu 14 Korrekturen.",
+          "downloadURL": "https://pawn-up.github.io/pawn-up.ipa?v=1.16",
+          "size": 2887995,
           "minOSVersion": "16.0"
         }
       ],

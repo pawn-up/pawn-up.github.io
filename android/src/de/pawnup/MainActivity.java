@@ -185,6 +185,9 @@ public class MainActivity extends Activity {
             });
         }
 
+        /** Spürbare Rückmeldung mit den Mustern des Systems. Die Namen kommen aus js/sound.js. */
+        @JavascriptInterface public void haptic(String kind) { Haptics.play(MainActivity.this, kind); }
+
         /** Tagespartien, nach denen die App im Hintergrund sehen soll. */
         @JavascriptInterface public void watch(final String json) {
             runOnUiThread(new Runnable() {

@@ -14,10 +14,11 @@ function start() {
       send('uci');
     });
     worker.onmessage = e => String(e.data).split('\n').forEach(read);
+    worker.onerror = () => { const w = waiting; waiting = boot = null; worker?.terminate(); worker = null; w?.no(new Error('Stockfish: abgestürzt')); };
   })().catch(e => { boot = null; worker?.terminate(); worker = null; throw e; });
 }
 function read(l) {
-  if (l.startsWith('bestmove')) { const w = waiting; waiting = null; w?.({ best: l.split(' ')[1], lines: lines.filter(Boolean) }); return; }
+  if (l.startsWith('bestmove')) { const w = waiting; waiting = null; w?.ok({ best: l.split(' ')[1], lines: lines.filter(Boolean) }); return; }
   const p = parseInfo(l); if (p) lines[p.i] = p;
 }
 export function parseInfo(l) {
@@ -26,12 +27,13 @@ export function parseInfo(l) {
 }
 /** Suchaufträge laufen nacheinander. */
 export function search(fen, moves, { depth, movetime, multipv = 1, limit = 0 }) {
-  const job = async () => {
+  const run = async () => {
     await start(); lines = [];
     send('setoption name MultiPV value ' + multipv); send('setoption name UCI_LimitStrength value ' + !!limit); if (limit) send('setoption name UCI_Elo value ' + limit);
     send(`position fen ${fen}${moves.length ? ' moves ' + moves.join(' ') : ''}`);
-    return new Promise(ok => { waiting = ok; send(movetime ? 'go movetime ' + movetime : 'go depth ' + depth); });
+    return new Promise((ok, no) => { waiting = { ok, no }; send(movetime ? 'go movetime ' + movetime : 'go depth ' + depth); });
   };
+  const job = () => run().catch(run); // nach einem Absturz einmal neu starten
   const r = chain.then(job, job); chain = r.catch(() => {}); return r;
 }
 export const stop = () => { if (waiting) send('stop'); };

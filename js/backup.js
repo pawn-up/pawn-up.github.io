@@ -30,7 +30,7 @@ const notes = o => trim(Object.fromEntries(Object.entries(o && typeof o === 'obj
 /** Liest eine Sicherung und behält nur Werte, die Pawn Up selbst geschrieben haben kann. */
 export function unpack(text) {
   const o = JSON.parse(text); if (o?.app !== 'pawn-up' || o.version !== 1 || !o.data) throw new Error('keine Sicherung'); const d = o.data, r = v => int(v, 100, 4000);
-  const at = map(d.at, k => k === 'game' || k === 'coach', x => int(x, 1, Date.now() + 864e5));
+  const at = map(d.at, k => ['game', 'coach', 'rating'].includes(k), x => int(x, 1, Date.now() + 864e5));
   return {
     dailies: list(d.dailies, x => UUID.test(x?.id) && UUID.test(x.key)).slice(0, 50).map(x => ({ id: x.id, key: x.key, ...(typeof x.foe === 'string' && x.foe && { foe: x.foe.slice(0, 16) }), ...(x.over === true && { over: true }), ...(int(x.game, 1, 9e15) && { game: x.game }) })).sort((a, b) => a.id < b.id ? -1 : 1),
     player: /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(d.player?.k) && int(d.player.n, 0, 1e7) ? { k: d.player.k, n: d.player.n } : null,
@@ -42,9 +42,10 @@ export function unpack(text) {
 /** Führt eine Sicherung mit dem Stand auf diesem Gerät zusammen. */
 export function merge(d, playing = false) {
   const old = (k, v) => store.get(k, v);
-  // Wertung und Verlauf gehören zusammen und kommen von dort, wo mehr Aufgaben gelöst sind.
-  const more = [[d.solvedN, old('solvedN', 0)], [d.hist.length, old('hist', []).length], [d.rating, old('rating', 600)]].find(([a, b]) => a !== b);
+  // Wertung und Verlauf gehören zusammen und kommen von dort, wo mehr Aufgaben gelöst sind, bei Gleichstand vom neueren Stand: Auch eine verlorene Aufgabe zählt.
+  const more = [[d.solvedN, old('solvedN', 0)], [d.at.rating || 0, old('at', {}).rating || 0], [d.hist.length, old('hist', []).length], [d.rating, old('rating', 600)]].find(([a, b]) => a !== b);
   if (more && more[0] > more[1]) for (const k of ['rating', 'hist', 'seen', 'solvedN']) store.set(k, d[k]);
+  if (more && more[0] > more[1] && d.at.rating) store.set('at', { ...old('at', {}), rating: d.at.rating });
   store.set('best', Math.max(d.best, old('best', 600))); store.set('sprint', Math.max(d.sprint, old('sprint', 0)));
   store.set('lessons', [...new Set([...old('lessons', []), ...d.lessons])].sort((a, b) => a - b));
   store.set('days', { ...d.days, ...old('days', {}) }); store.set('beaten', { ...d.beaten, ...old('beaten', {}) });
