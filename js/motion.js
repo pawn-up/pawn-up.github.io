@@ -22,12 +22,14 @@ export function leave(d, from = 0) {
 }
 /** Fenster folgen dem Finger nach unten und schließen sich, wenn man weit genug oder schnell genug wischt. */
 export function swipe(d) {
+  // Ist das Fenster höher als der Bildschirm, gehört der Finger dem Scrollen
+  const fit = new ResizeObserver(() => d.toggleAttribute('data-long', d.scrollHeight > d.clientHeight + 1)); fit.observe(d); d.addEventListener('close', () => fit.disconnect());
   let p = null; const end = (e, done) => {
     if (!p || e.pointerId !== p.id) return; const { y, on, v } = p; p = null; if (!on) return; d.swiped = Date.now();
     if (done && (y > Math.min(140, d.clientHeight * .3) || v > .5 && y > 20)) { d.style.transform = ''; leave(d, y); d.shut(); return; }
     d.style.transform = ''; if (!CALM()) d.animate([{ transform: `translateY(${y}px)` }, { transform: 'none' }], { duration: 315, easing: 'cubic-bezier(.2,.9,.3,1)' });
   };
-  d.addEventListener('pointerdown', e => { if (p || e.pointerType === 'mouse' || e.target.closest('input,canvas.stage')) return; p = { id: e.pointerId, x: e.clientX, y0: e.clientY, y: 0, v: 0, t: e.timeStamp, on: false }; });
+  d.addEventListener('pointerdown', e => { if (p || 'long' in d.dataset || e.pointerType === 'mouse' || e.target.closest('input,canvas.stage')) return; p = { id: e.pointerId, x: e.clientX, y0: e.clientY, y: 0, v: 0, t: e.timeStamp, on: false }; });
   d.addEventListener('pointermove', e => {
     if (!p || e.pointerId !== p.id) return; const y = e.clientY - p.y0; if (!p.on) { if (Math.abs(e.clientX - p.x) > 12 && Math.abs(y) < 12) { p = null; return; } if (y < 10) return; p.on = true; p.y0 += 10; try { d.setPointerCapture(e.pointerId); } catch { /* Zeiger schon weg */ } }
     const n = Math.max(0, e.clientY - p.y0), dt = e.timeStamp - p.t; if (dt > 0) p.v = .7 * (n - p.y) / dt + .3 * p.v; p.t = e.timeStamp; p.y = n; d.style.transform = `translateY(${n}px)`;

@@ -59,7 +59,7 @@ const make = k => { if (!ready[k]) { const d = render(k, ctx.sampleRate); ready[
 /** Rechnet die Töne nach der ersten Berührung nach und nach aus, damit später nichts stockt. */
 globalThis.addEventListener?.('pointerup', () => {
   if (!store.get('sound', true)) return; try { ctx ||= new AudioContext(); } catch { return; }
-  ['move', 'capture', 'check', 'good', 'bad', 'mate', 'castle', 'win', 'lose', 'brilliant', 'coach', 'start', 'queen', 'queens', 'heart', 'lesson', 'streak', 'best', 'promote', 'draw', 'no'].forEach((k, i) => setTimeout(() => make(k), 300 + i * 140));
+  ['move', 'capture', 'check', 'good', 'bad', 'mate', 'castle', 'win', 'fall', 'lose', 'brilliant', 'coach', 'start', 'queen', 'queens', 'heart', 'lesson', 'streak', 'best', 'promote', 'draw', 'no'].forEach((k, i) => setTimeout(() => make(k), 300 + i * 140));
 }, { once: true });
 export function play(k, delay = 0) {
   if (delay) { setTimeout(() => play(k), delay); return; }
