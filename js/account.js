@@ -64,10 +64,10 @@ const canon = v => Array.isArray(v) ? v.map(canon) : v && typeof v === 'object' 
 /** Vergleicht zwei Stände so, wie die App sie liest: Ein fehlender und ein leerer Wert sind gleich. */
 const same = (a, b) => { const [x, y] = [a, b].map(v => JSON.stringify(canon(unpack(JSON.stringify(v))))); return x === y; };
 const local = () => { const { app, version, data } = JSON.parse(pack().text); return { app, version, data }; };
-let running = null, applying = false, timer = 0;
+let running = null, applying = false, timer = 0, dirty = false; // dirty: seit dem letzten Hochladen geändert
 export function sync() {
   if (!session()) return Promise.resolve(false); clearTimeout(timer); timer = 0;
-  return running ||= run().finally(() => { running = null; });
+  return running ||= run().then(ok => { if (ok && dirty && session()) timer = setTimeout(sync, 2500); return ok; }).finally(() => { running = null; });
 }
 async function run() {
   const id = session().id, before = local(); tell('busy');
@@ -75,7 +75,7 @@ async function run() {
     for (let i = 0; i < 5; i++) {
       const row = (await db('/rest/v1/progress?select=data,revision'))[0]; if (session()?.id !== id) return false;
       if (row) { const d = unpack(JSON.stringify(row.data)); applying = true; try { merge(d, location.hash === '#game'); } finally { applying = false; } }
-      const mine = local(); let ok = row && same(mine, row.data);
+      dirty = false; const mine = local(); let ok = row && same(mine, row.data);
       ok ||= await db('/rest/v1/rpc/save_progress', { p_data: mine, p_revision: row?.revision || 0 }) > 0; // 0: Ein anderes Gerät war schneller, also noch einmal zusammenführen
       if (session()?.id !== id) return false;
       if (ok) { store.set('synced', Date.now()); tell('ok'); if (!same(before, mine)) state.applied?.(); return true; }
@@ -84,7 +84,7 @@ async function run() {
   } catch (e) { if (session()) tell(kind(e) === 'offline' ? 'offline' : 'error'); return false; }
 }
 /** Nach Änderungen kurz warten und dann hochladen. */
-store.changed = k => { if (applying || !KEYS.includes(k) || !session()) return; clearTimeout(timer); timer = setTimeout(sync, 2500); };
+store.changed = k => { if (applying || !KEYS.includes(k) || !session()) return; dirty = true; clearTimeout(timer); timer = setTimeout(sync, 2500); };
 if (enabled) {
   document.addEventListener('visibilitychange', () => { if (document.hidden ? timer : Date.now() - store.get('synced', 0) > 20000) sync(); });
   addEventListener('online', () => sync());
