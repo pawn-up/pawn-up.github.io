@@ -54,7 +54,7 @@ L=[
 ('p','Gut in die Partie starten','A good start to the game',[
 ('Drei Regeln für den Anfang: Mitte besetzen, Figuren entwickeln, König sichern. Ziehe einen Mittelbauern zwei Felder vor.','Three rules for the opening: take the centre, develop your pieces, secure your king. Push a centre pawn two squares.',S,'e2e4,d2d4','Das öffnet auch Wege für Läufer und Dame.','This also opens paths for bishop and queen.'),
 ('Entwickle einen Springer Richtung Mitte und greife dabei den Bauern auf e5 an.','Develop a knight towards the centre and attack the pawn on e5.','rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 1','g1f3','Ein Zug, zwei Aufgaben erledigt.','One move, two jobs done.'),
-('Achtung, Schäfermatt! Weiß droht mit der Dame auf f7 matt zu setzen. Du spielst Schwarz: Wehre die Drohung ab.',"Watch out for the scholar's mate! White threatens mate with the queen on f7. You play Black: stop the threat.",'r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 0 1','g7g6,d8e7,d8f6','Gut verteidigt. Danach entwickelst du deine Figuren in Ruhe weiter.','Well defended. Now you can calmly keep developing your pieces.')]),
+('Achtung, Schäfermatt! Weiß droht mit der Dame auf f7 matt zu setzen. Du spielst Schwarz: Wehre die Drohung ab.',"Watch out for the scholar's mate! White threatens mate with the queen on f7. You play Black: stop the threat.",'r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 0 1','g7g6,d8e7,d8f6,g8h6','Gut verteidigt. Danach entwickelst du deine Figuren in Ruhe weiter.','Well defended. Now you can calmly keep developing your pieces.')]),
 ]
 o=[];n=0
 for sym,de,en,st in L:

@@ -101,7 +101,9 @@ function route() {
   if (!dir || !document.startViewTransition || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) { draw(); return; }
   document.documentElement.dataset.nav = dir; const v = document.startViewTransition(() => Promise.race([draw(), wait(120)])); v.ready.catch(() => {}); v.finished.catch(() => {}).then(() => { if (vt === v) { vt = null; delete document.documentElement.dataset.nav; } }); vt = v;
 }
-let vt = null;
+let vt = null, drawn = '';
+// Die App lag über Nacht im Hintergrund: Heute, Serie und Tagesrätsel neu zeichnen, eine laufende Aufgabe nicht stören
+document.addEventListener('visibilitychange', () => { if (!document.hidden && drawn !== dayKey() && !$('dialog') && (!nav.hidden || at === 'daily' && store.get('daily', null)?.state)) draw(); });
 // Wer schon tippt, soll nicht auf den Übergang warten: Animation beenden und den Tipp nachreichen
 addEventListener('pointerdown', e => {
   if (!vt || !e.isTrusted) return; const v = vt, { clientX, clientY, pointerId, pointerType } = e; v.skipTransition();
@@ -109,7 +111,7 @@ addEventListener('pointerdown', e => {
 }, true);
 function draw() {
   const [name, arg] = (location.hash.slice(1) || 'home').split('-');
-  screen++; cleanup?.(); cleanup = null; stop(); stage.hide(); $$('dialog').forEach(d => d.close());
+  screen++; drawn = dayKey(); cleanup?.(); cleanup = null; stop(); stage.hide(); $$('dialog').forEach(d => d.close());
   const f = ROUTES[name] || home; nav.hidden = !TABS.some(x => x[0] === f.name);
   nav.innerHTML = TABS.map(x => `<a href="#${x[0]}" ${x[0] === f.name ? 'aria-current="page"' : ''}>${icon(x[1])}${t(x[2], x[3])}</a>`).join('');
   document.documentElement.lang = lang(); document.documentElement.dataset.board = store.get('board', 'wood'); app.innerHTML = ''; app.scrollTop = 0;
@@ -139,7 +141,7 @@ async function home() {
 async function dailyPuzzle() {
   const k = dayKey(), s = store.get('daily', null);
   if (s && s.day === k) return s;
-  let p; try { p = await P.daily(); } catch {
+  let p; try { p = await P.daily(); if (s?.p?.id === p.id) throw new Error('noch das von gestern'); } catch { // kurz nach Mitternacht hat Lichess noch kein neues
     const all = (await P.offline()).filter(x => x.themes[0] === 'mateIn2' || x.themes[0] === 'mateIn1'), [y, m, d] = k.split('-').map(Number);
     p = all[Math.floor(Date.UTC(y, m - 1, d) / 864e5) * 37 % all.length];
   }
@@ -190,7 +192,7 @@ function player(p, ev) {
     }
     mv(u); i++; hinted = 0;
     if (i >= p.line.length) { over = true; b.locked = true; b.badge(u.slice(2, 4), '#3DBE6B', '✓'); sound('good', 110); ev.solved(used, u); return; }
-    b.badge(u.slice(2, 4), '#3DBE6B', '✓'); b.locked = true; ev.right(); await wait(480); if (my !== screen) return;
+    b.badge(u.slice(2, 4), '#3DBE6B', '✓'); b.locked = true; ev.right(); await wait(480); if (my !== screen || over) return; // die Lösung spielt selbst weiter
     mv(p.line[i++]); b.locked = false;
   }
   return {
@@ -364,7 +366,7 @@ function game() {
     if ($('#undo')) $('#undo').disabled = over || busy || !h.some(m => m.color === g.me); if ($('#undo')) { $('#hint').disabled = over || !mine(); $('#prev').disabled = !at; $('#fwd').disabled = view === null; }
   }
   function jump(n) { view = n >= g.moves.length ? null : n; sync(); }
-  function add(u) { const m = c.move(parse(u)); g.moves.push(u); store.set('game', g); view = null; b.play(u); moveSound(m); known = null; turnNo++; lock(); info(); check(); }
+  function add(u) { if (view !== null) { view = null; sync(); } const m = c.move(parse(u)); g.moves.push(u); store.set('game', g); b.play(u); moveSound(m); known = null; turnNo++; lock(); info(); check(); }
   function onMove(u) { const before = known; add(u); reply(before, u); }
   /** Merkt sich vor dem eigenen Zug, was Stockfish spielen würde: Grundlage für Tipp und Bewertung. */
   async function study() { if (over || !mine()) return; const n = turnNo; try { const r = await search(start, g.moves, { depth: 10 }); if (my === screen && n === turnNo) { const l = r.lines[0]; known = { best: r.best, cp: l?.cp ?? 0, mate: l?.mate ?? null, pv: l?.pv.slice(0, 8) ?? [] }; if (coached) await advise(n); } } catch { /* Bot meldet das Problem */ } }
@@ -394,7 +396,7 @@ function game() {
   }
   async function grade(before, u) {
     if (!before || !store.get('rate', true) || over) return; let cp, l; try { const r = await search(start, g.moves, { depth: 9 }); l = r.lines[0]; cp = -(l?.cp ?? 0); } catch { return; }
-    if (my !== screen) return; const cl = v => Math.max(-1200, Math.min(1200, v)), loss = u === before.best ? 0 : Math.max(0, cl(before.cp) - cl(cp)), k = GRADE.findIndex(x => loss <= x[0]), q = GRADE[k]; g.grades[g.moves.length - 1] = k; store.set('game', g); if (view === null) b.badge(u.slice(2, 4), q[3], ['★', '✓', '?!', '?', '??'][k]);
+    if (my !== screen || over) return; const cl = v => Math.max(-1200, Math.min(1200, v)), loss = u === before.best ? 0 : Math.max(0, cl(before.cp) - cl(cp)), k = GRADE.findIndex(x => loss <= x[0]), q = GRADE[k]; g.grades[g.moves.length - 1] = k; store.set('game', g); if (view === null) b.badge(u.slice(2, 4), q[3], ['★', '✓', '?!', '?', '??'][k]);
     const pre = new Chess(); g.moves.slice(0, -1).forEach(x => pre.move(parse(x))); if (l && brilliant(pre.fen(), u, before, l)) { b.shine(u.slice(2, 4)); sound('brilliant'); talk(t('Brillanter Zug! Ein Opfer, das sich lohnt.', 'Brilliant move! A sacrifice that pays off.'), SHINE); await wait(900); return; }
     const best = pre.move(parse(before.best)), at = g.moves.length - 1;
     talk(k < 2 ? t(q[1], q[2]) : `${t(q[1], q[2])}. ${t('Besser war', 'Better was')} <b>${local(best.san)}</b>`, q[3], k > 1);
@@ -405,7 +407,7 @@ function game() {
     busy = true; lock(); info(); const n = turnNo, t0 = Date.now(); let r;
     try { if (u && coached) { if (await warn(before, u)) { study(); return; } if (my !== screen || over) return; } else if (u) await grade(before, u); r = await search(start, g.moves, bot); } catch { if (my !== screen) return; busy = false; info(); talk(t('Stockfish startet auf diesem Gerät nicht. Aktualisiere bitte „Android System WebView“ oder den Browser.', 'Stockfish does not start on this device. Please update "Android System WebView" or your browser.'), '#E5484D'); return; }
     await wait(Math.max(0, 600 - (Date.now() - t0))); busy = false; if (my !== screen || over || n !== turnNo) return;
-    const was = view; add(choose(bot, r, c.moves({ verbose: true }).map(uci))); if (was !== null) sync(); if (over) return; const u2 = b.queue.length && b.next(); if (u2) onMove(u2); else study();
+    add(choose(bot, r, c.moves({ verbose: true }).map(uci))); if (over) return; const u2 = b.queue.length && b.next(); if (u2) onMove(u2); else study();
   }
   function check() {
     if (!c.isGameOver()) return;
@@ -428,7 +430,7 @@ function game() {
     preWire(d, lock); q('#flip').onclick = () => { b.flip = !b.flip; d.close(); sync(); }; q('#shut').onclick = () => d.close();
     let sure = false; q('#resign').hidden = over; q('#resign').onclick = () => { if (!sure) { sure = true; q('#resign b').textContent = t('Wirklich aufgeben? Noch einmal tippen', 'Really resign? Tap again'); return; } d.close(); finish('l', t('Du hast aufgegeben', 'You resigned')); };
   };
-  b.flip = g.me === 'b'; sync(); if (!g.moves.length) { b.intro(); sound('start', 200); } if (coached) bub(g.moves.length ? t('Weiter geht es.', 'On we go.') : auto() ? t('Ich passe auf und melde mich, wenn etwas wichtig ist.', 'I will keep watch and speak up when something matters.') : t('Tippe unten auf „Coach“, wenn du Hilfe möchtest.', 'Tap “Coach” below when you want help.')); talk(g.moves.length || coached ? '' : `${bot.name}: „${esc(t(bot.hi[0], bot.hi[1]))}“`); reply();
+  b.flip = g.me === 'b'; sync(); if (!g.moves.length) { b.intro(); sound('start', 200); } if (coached) bub(g.moves.length ? t('Weiter geht es.', 'On we go.') : auto() ? t('Ich passe auf und melde mich, wenn etwas wichtig ist.', 'I will keep watch and speak up when something matters.') : t('Tippe unten auf „Coach“, wenn du Hilfe möchtest.', 'Tap “Coach” below when you want help.')); talk(g.moves.length || coached ? '' : `${bot.name}: ${t(`„${esc(bot.hi[0])}“`, `“${esc(bot.hi[1])}”`)}`); reply();
 }
 /** Deutsche Buchstaben für die Figuren: Nf3 wird Sf3. */
 const local = san => lang() === 'de' ? san.replace(/[NBRQKP]/g, x => ({ P: 'B', N: 'S', B: 'L', R: 'T', Q: 'D', K: 'K' })[x]) : san;
@@ -690,7 +692,7 @@ async function review(arg) {
   async function onMove(u) {
     const x = R.keys[k], mine = tries, still = () => here() && mine === tries; b.locked = true; if (u === x.best) return solved(u);
     const c = new Chess(fen); c.move(parse(u)); let good = c.isCheckmate(), m = null;
-    if (!good && u !== x.u) { m = b.play(u); moveSound(m); let e; try { e = await judge(c, start, [...g.moves.slice(0, x.i), u], search); } catch { return; } if (!still()) return; good = chance(g.eval[x.i].cp) - chance(-e.cp) < 5; if (good) { b.undo(); return solved(u); } }
+    if (!good && u !== x.u) { m = b.play(u); moveSound(m); let e; try { e = await judge(c, start, [...g.moves.slice(0, x.i), u], search); } catch { if (still()) { ask(t('Stockfish startet auf diesem Gerät nicht.', 'Stockfish does not start on this device.'), 'bad'); place(x.i); b.locked = false; } return; } if (!still()) return; good = chance(g.eval[x.i].cp) - chance(-e.cp) < 5; if (good) { b.undo(); return solved(u); } }
     if (good) return solved(u); if (!m) b.play(u);
     b.badge(u.slice(2, 4), '#E5484D', '✕'); b.shake(); sound('bad'); ask(u === x.u ? t('Das war der Zug aus der Partie. Such einen anderen.', 'That was the move from the game. Look for another.') : t('Noch nicht. Es gibt etwas Besseres.', 'Not yet. There is something better.'), 'bad');
     await wait(700); if (!still()) return; place(x.i); b.locked = false;
@@ -761,7 +763,7 @@ async function queens(arg) {
     $('#dock').className = 'dock'; $('#dock').innerHTML = g.tap ? '' : btn('nx', t('Verstanden', 'Got it')); if (!g.tap) $('#nx').onclick = () => turn();
   };
   const at = e => { const r = el.getBoundingClientRect(), x = Math.floor((e.clientX - r.left) / r.width * n), y = Math.floor((e.clientY - r.top) / r.height * n); return x < 0 || y < 0 || x >= n || y >= n ? -1 : y * n + x; };
-  el.onpointerdown = e => { if (over) return; drag = { i: at(e), on: false }; try { el.setPointerCapture(e.pointerId); } catch { /* Zeiger schon weg */ } };
+  el.onpointerdown = e => { if (over || at(e) < 0) return; drag = { i: at(e), on: false }; try { el.setPointerCapture(e.pointerId); } catch { /* Zeiger schon weg */ } };
   el.onpointermove = e => { if (!drag || guide) return; const i = at(e); if (i < 0 || (!drag.on && i === drag.i)) return; if (!drag.on) { drag.on = true; push(); if (!cells[drag.i]) cells[drag.i] = 1; } if (!cells[i]) cells[i] = 1; draw(); };
   el.onpointerup = e => { const d = drag; drag = null; if (!d || over) return; if (d.on) check(); else if (at(e) === d.i && d.i >= 0) tap(d.i); };
   el.onpointercancel = () => { drag = null; };
@@ -802,7 +804,7 @@ function settings() {
     const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4); };
   $('#load').onclick = () => SHELL?.open ? SHELL.open() : $('#file').click();
   $('#file').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (f) load(f.size < 1e6 ? await f.text() : ''); };
-  links(); $$('[data-k]').forEach(b => { b.onclick = () => { const v = b.dataset.v, y = app.scrollTop; store.set(b.dataset.k, v === 'true' ? true : v === 'false' ? false : v); theme(); route(); app.scrollTop = y; }; });
+  links(); $$('[data-k]').forEach(b => { b.onclick = () => { const v = b.dataset.v, y = app.scrollTop; store.set(b.dataset.k, v === 'true' ? true : v === 'false' ? false : v); theme(); draw(); app.scrollTop = y; }; });
 }
 const light = matchMedia('(prefers-color-scheme: light)');
 function theme() {
