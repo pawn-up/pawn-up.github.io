@@ -1,10 +1,99 @@
 import AuthenticationServices
+import BackgroundTasks
 import UIKit
 import UniformTypeIdentifiers
+import UserNotifications
 import WebKit
 
 @main
-final class AppDelegate: UIResponder, UIApplicationDelegate {}
+final class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+    func application(_ app: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        Turns.register()
+        UNUserNotificationCenter.current().delegate = self
+        return true
+    }
+
+    /// Tipp auf eine Mitteilung, während die App noch läuft.
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        if let link = Turns.link(response) { ((scene?.delegate as? SceneDelegate)?.window?.rootViewController as? MainController)?.open(link) }
+        done()
+    }
+}
+
+/// Sieht im Hintergrund nach den Tagespartien und meldet sich, wenn man am Zug ist. Wann iOS das erlaubt, entscheidet iOS.
+enum Turns {
+    static let task = "de.pawnup.app.turns"
+    static let defaults = UserDefaults.standard
+
+    static func register() {
+        BGTaskScheduler.shared.register(forTaskWithIdentifier: task, using: nil) { t in
+            schedule()
+            let work = Task { await check(); t.setTaskCompleted(success: true) }
+            t.expirationHandler = { work.cancel() }
+        }
+    }
+
+    static func plan() -> [String: Any]? {
+        guard let text = defaults.string(forKey: "turns"), let o = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any], let g = o["games"] as? [Any], !g.isEmpty else { return nil }
+        return o
+    }
+
+    static func schedule() {
+        guard plan() != nil else { return }
+        let r = BGAppRefreshTaskRequest(identifier: task)
+        r.earliestBeginDate = Date(timeIntervalSinceNow: 900)
+        try? BGTaskScheduler.shared.submit(r)
+    }
+
+    /// Neuer Auftrag aus der Web-App (js/duel.js, watch). Die Warnung vor dem Zeitablauf plant iOS selbst, sie kommt also pünktlich.
+    static func watch(_ text: String) {
+        defaults.set(text, forKey: "turns")
+        let center = UNUserNotificationCenter.current()
+        center.removeAllPendingNotificationRequests()
+        center.removeAllDeliveredNotifications()
+        guard let o = plan() else { return }
+        if o["ask"] as? Bool == true { center.requestAuthorization(options: [.alert, .sound]) { _, _ in } }
+        for g in o["games"] as? [[String: Any]] ?? [] {
+            if let id = g["id"] as? String, let late = g["late"] as? Double, late > 0 { show(o, "late", id, g["foe"] as? String, after: late) }
+        }
+    }
+
+    static func show(_ plan: [String: Any], _ kind: String, _ id: String, _ foe: String?, after: Double? = nil) {
+        let c = UNMutableNotificationContent(), name = (foe ?? "").isEmpty ? plan["friend"] as? String ?? "" : foe!
+        c.title = "Pawn Up"
+        c.body = (plan[kind] as? String ?? "").replacingOccurrences(of: "{foe}", with: name)
+        c.sound = .default
+        c.userInfo = ["id": id]
+        let when = after.map { UNTimeIntervalNotificationTrigger(timeInterval: $0, repeats: false) }
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: (after == nil ? "" : "late-") + id, content: c, trigger: when))
+    }
+
+    static func check() async {
+        guard let plan = plan(), let s = plan["url"] as? String, let url = URL(string: s), let key = plan["key"] as? String, let games = plan["games"] as? [[String: Any]] else { return }
+        var r = URLRequest(url: url, timeoutInterval: 20)
+        r.httpMethod = "POST"
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.setValue(key, forHTTPHeaderField: "apikey")
+        r.httpBody = try? JSONSerialization.data(withJSONObject: ["p_ids": games.compactMap { $0["id"] as? String }, "p_keys": games.compactMap { $0["key"] as? String }])
+        guard let (data, _) = try? await URLSession.shared.data(for: r), let states = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return }
+        var told = defaults.dictionary(forKey: "told") as? [String: Int] ?? [:]
+        for s in states {
+            guard let id = s["id"] as? String, let rev = s["rev"] as? Int, let state = s["state"] as? String else { continue }
+            let seen = max(told[id] ?? 0, games.first { $0["id"] as? String == id }?["seen"] as? Int ?? 0), foe = s["foe"] as? String
+            let mine = state == "live" && s["turn"] as? String == s["me"] as? String
+            if !mine { UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["late-" + id]) }
+            if rev > seen, mine || state == "over" && foe != nil { show(plan, mine ? "turn" : "over", id, foe) }
+            told[id] = max(rev, seen)
+        }
+        defaults.set(told.filter { t in games.contains { $0["id"] as? String == t.key } }, forKey: "told")
+    }
+
+    /// Adresse der Partie, zu der eine Mitteilung gehört.
+    static func link(_ r: UNNotificationResponse?) -> String? {
+        (r?.notification.request.content.userInfo["id"] as? String).map { "de.pawnup.app://duel?i=" + $0.prefix(8) }
+    }
+}
 
 @objc(SceneDelegate)
 final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
@@ -14,15 +103,17 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         guard let scene = scene as? UIWindowScene else { return }
         let w = UIWindow(windowScene: scene)
         let main = MainController()
-        main.invite = MainController.code(options.urlContexts)
+        main.invite = MainController.code(options.urlContexts).map { "de.pawnup.app://join?c=" + $0 } ?? Turns.link(options.notificationResponse)
         w.rootViewController = main
         w.makeKeyAndVisible()
         window = w
     }
 
+    func sceneDidEnterBackground(_ scene: UIScene) { Turns.schedule() }
+
     /// Einladung zum Spielen, während die App schon läuft.
     func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) {
-        if let code = MainController.code(contexts) { (window?.rootViewController as? MainController)?.join(code) }
+        if let code = MainController.code(contexts) { (window?.rootViewController as? MainController)?.open("de.pawnup.app://join?c=" + code) }
     }
 }
 
@@ -52,12 +143,12 @@ final class MainController: UIViewController, WKNavigationDelegate, WKScriptMess
     static let bridge = """
     (() => {
       const post = (k, v) => webkit.messageHandlers.app.postMessage([k, v]);
-      window.iOSApp = { save: (name, text) => post('save', [name, text]), open: () => post('open', 0), bars: light => post('bars', light), login: url => post('login', url), share: text => post('share', text) };
+      window.iOSApp = { save: (name, text) => post('save', [name, text]), open: () => post('open', 0), bars: light => post('bars', light), login: url => post('login', url), share: text => post('share', text), watch: json => post('watch', json) };
       navigator.vibrate = p => { post('vibrate', [].concat(p)); return true; };
       try { navigator.audioSession.type = 'ambient'; } catch { /* älteres iOS */ }
     })();
     """
-    /// Code einer Einladung, mit der die App gestartet wurde.
+    /// Einladung oder Mitteilung, mit der die App gestartet wurde.
     var invite: String?
     private var web: WKWebView!
     private var light = false
@@ -71,7 +162,7 @@ final class MainController: UIViewController, WKNavigationDelegate, WKScriptMess
         return code.range(of: "^[A-Za-z2-9]{6}$", options: .regularExpression) == nil ? nil : code
     }
 
-    func join(_ code: String) { web.evaluateJavaScript("window.pawnupLogin && pawnupLogin('de.pawnup.app://join?c=\(code)')") }
+    func open(_ link: String) { web.callAsyncJavaScript("window.pawnupLogin && pawnupLogin(link)", arguments: ["link": link], in: nil, in: .page) }
 
     override var preferredStatusBarStyle: UIStatusBarStyle { light ? .darkContent : .lightContent }
 
@@ -89,7 +180,7 @@ final class MainController: UIViewController, WKNavigationDelegate, WKScriptMess
         conf.userContentController.add(self, name: "app")
         conf.userContentController.addUserScript(WKUserScript(source: Self.bridge, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         if let invite { // nur beim ersten Laden melden
-            conf.userContentController.addUserScript(WKUserScript(source: "{ let u = sessionStorage.getItem('invite') ? '' : 'de.pawnup.app://join?c=\(invite)'; iOSApp.pendingLogin = () => { const x = u; u = ''; sessionStorage.setItem('invite', '1'); return x; }; }", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            conf.userContentController.addUserScript(WKUserScript(source: "{ let u = sessionStorage.getItem('invite') ? '' : '\(invite)'; iOSApp.pendingLogin = () => { const x = u; u = ''; sessionStorage.setItem('invite', '1'); return x; }; }", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
         web = WKWebView(frame: view.bounds, configuration: conf)
         web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -132,6 +223,7 @@ final class MainController: UIViewController, WKNavigationDelegate, WKScriptMess
             setNeedsStatusBarAppearanceUpdate()
         case "login": if let s = m[1] as? String, let url = URL(string: s), url.scheme == "https" { signIn(url) }
         case "share": if let text = m[1] as? String { share(text) }
+        case "watch": if let text = m[1] as? String { Turns.watch(text) }
         case "vibrate": vibrate(m[1] as? [Double] ?? [])
         default: break
         }

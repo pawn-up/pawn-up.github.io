@@ -88,7 +88,23 @@ select duel_move(pg_temp.i('rr'), pg_temp.k('r2'), 0, 'e2e4'); select duel_move(
 select soll('Remis: der Schwächere gewinnt Punkte', (duel_get(pg_temp.i('rr'), pg_temp.k('r2'))->>'gain')::int > 0 and (duel_get(pg_temp.i('rr'), pg_temp.k('r1'))->>'gain')::int < 0);
 select soll('Wertungstabelle nicht lesbar', wirft('select * from public.elos', 'permission denied') and wirft('select public.duel_elo_of(gen_random_uuid(), ''rapid'')', 'permission denied'));
 select duel_forget(pg_temp.p(1)); select soll('Wertung löschen', duel_elos(pg_temp.p(1)) = '{}' and duel_elos(pg_temp.p(2)) <> '{}');
+-- Tagespartien
+insert into s values ('t1', duel_new('Mia', 259200, 0, 'w', 'std', pg_temp.p(3), true)), ('a1', duel_new('Mia', 86400, 0, 'w', 'std', pg_temp.p(3), true));
+select soll('Tage: nur feste Stufen', wirft('select public.duel_new(''x'', 86401, 0, null)', 'bad') and wirft('select public.duel_new(''x'', 86400, 5, null)', 'bad') and wirft('select public.duel_new(''x'', 20000, 0, null)', 'bad'));
+select soll('Tage: ältere Apps kommen nicht hinein', wirft(format('select public.duel_peek(%L, 2)', (select v->>'code' from s where k = 't1')), 'update') and wirft(format('select public.duel_join(%L, ''x'', 2)', (select v->>'code' from s where k = 't1')), 'update'));
+insert into s values ('t2', duel_join((select v->>'code' from s where k = 't1'), 'Tom', 3, pg_temp.p(4))), ('a2', duel_join((select v->>'code' from s where k = 'a1'), 'Tom', 3, pg_temp.p(4)));
+reset role; update duels set turn_at = now() - interval '1 day' where id = pg_temp.i('t1'); set role anon;
+select soll('Tage: Uhr läuft ab dem ersten Zug', (duel_get(pg_temp.i('t1'), pg_temp.k('t1'))->>'w')::int between 172700000 and 172800000);
+select soll('Tage: nach dem Zug wieder volle Zeit', duel_move(pg_temp.i('t1'), pg_temp.k('t1'), 0, 'e2e4') @> '{"w":259200000}');
+select duel_move(pg_temp.i('t1'), pg_temp.k('t2'), 1, 'e7e5');
+select soll('Tage: Liste mit beiden Partien, fremder Schlüssel zählt nicht', (select jsonb_array_length(l) = 2 and l->0 @> '{"me":"w","turn":"w","foe":"Tom"}' and l->1 @> '{"state":"live"}' and not l::text like '%key%' from duel_list(array[pg_temp.i('t1'), pg_temp.i('a1'), pg_temp.i('r1')], array[pg_temp.k('t1'), pg_temp.k('a1'), gen_random_uuid()]) l) and duel_list('{}', '{}') = '[]');
+select soll('Tage: nicht zu früh reklamieren', duel_act(pg_temp.i('a1'), pg_temp.k('a2'), 'flag') @> '{"state":"live"}');
+reset role; update duels set turn_at = now() - interval '4 days', touched = now() - interval '4 days' where id in (pg_temp.i('t1'), pg_temp.i('a1')); select soll('Tage: bleiben nach vier Tagen liegen', not (select bool_or(duel_old(d)) from duels d where secs >= 86400)); set role anon;
+select soll('Tage: nie begonnen wird abgebrochen', duel_act(pg_temp.i('a1'), pg_temp.k('a2'), 'flag') @> '{"state":"over","why":"abort","result":null}');
+select soll('Tage: nach Ablauf kein Zug mehr', duel_move(pg_temp.i('t1'), pg_temp.k('t1'), 2, 'g1f3') @> '{"state":"live","w":0}');
+select soll('Tage: Zeit abgelaufen, eigene Wertung', duel_act(pg_temp.i('t1'), pg_temp.k('t2'), 'flag') @> '{"result":"b","why":"flag","gain":162}'); select soll('Tage: eigene Klasse', duel_elos(pg_temp.p(4))->'daily'->>'elo' = '462');
+reset role; select soll('Tage: Ergebnis bleibt eine Woche', (select not duel_old(d) from duels d where id = pg_temp.i('t1'))); update duels set touched = now() - interval '8 days' where id = pg_temp.i('t1'); select soll('Tage: danach weg', (select duel_old(d) from duels d where id = pg_temp.i('t1'))); set role anon;
 reset role; update duels set touched = now() - interval '2 days'; set role anon; select duel_new('x', 180, 0, null); reset role;
-select soll('alte Partien gelöscht', (select count(*) from duels) = 1);
+select soll('alte Partien gelöscht', (select count(*) from duels where secs < 86400) = 1 and (select count(*) from duels where secs >= 86400) = 2);
 insert into duels (secs, inc, ms_w, ms_b) select 1, 0, 1, 1 from generate_series(1, 60); set role anon;
 select soll('Bremse gegen Massen', wirft('select public.duel_new(null, 300, 0, null)', 'busy'));
