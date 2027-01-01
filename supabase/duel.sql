@@ -31,7 +31,7 @@ alter table public.duels add column if not exists rated boolean not null default
   add column if not exists elo_w integer, add column if not exists elo_b integer, add column if not exists gain_w integer, add column if not exists gain_b integer;
 alter table public.duels enable row level security;
 revoke all on public.duels from anon, authenticated;
--- Eine Zeile je Spieler und Klasse (bullet, blitz, rapid oder eine Variante), angelegt erst nach der ersten gewerteten Partie. rd sagt, wie unsicher die Wertung noch ist.
+-- Eine Zeile je Spieler und Klasse (bullet, blitz, rapid, daily oder eine Variante), angelegt erst nach der ersten gewerteten Partie. rd sagt, wie unsicher die Wertung noch ist.
 create table if not exists public.elos (
   player uuid not null, cat text not null,
   elo double precision not null default 300 check (elo between 100 and 4000), rd double precision not null default 350 check (rd between 50 and 350),
@@ -45,13 +45,18 @@ create or replace function public.duel_side(d public.duels, p_key uuid) returns 
   select case p_key when d.key_w then 'w' when d.key_b then 'b' end $$;
 create or replace function public.duel_turn(d public.duels) returns text language sql immutable set search_path = '' as $$
   select case when cardinality(d.moves) % 2 = 0 then 'w' else 'b' end $$;
--- Restzeit in Millisekunden. Die Uhr läuft erst, wenn beide einmal gezogen haben.
+-- Tagespartie: ab einem Tag Bedenkzeit gilt secs für jeden einzelnen Zug, nicht für die ganze Partie.
+create or replace function public.duel_days(d public.duels) returns boolean language sql immutable set search_path = '' as $$ select d.secs >= 86400 $$;
+-- Was gelöscht werden darf: normale Partien nach einem Tag, beendete Tagespartien nach einer Woche, verlassene eine Woche nach Ablauf der Bedenkzeit.
+create or replace function public.duel_old(d public.duels) returns boolean language sql stable set search_path = '' as $$
+  select d.touched < now() - case when d.secs < 86400 then interval '1 day' when d.state = 'over' then interval '7 days' else d.secs * interval '1 second' + interval '7 days' end $$;
+-- Restzeit in Millisekunden. Die Uhr läuft erst, wenn beide einmal gezogen haben, in Tagespartien sofort.
 create or replace function public.duel_left(d public.duels, p_side text) returns integer language sql volatile set search_path = '' as $$
   select greatest(0, case p_side when 'w' then d.ms_w else d.ms_b end
-    - case when d.state = 'live' and cardinality(d.moves) >= 2 and public.duel_turn(d) = p_side then (extract(epoch from clock_timestamp() - d.turn_at) * 1000)::bigint else 0 end)::integer $$;
+    - case when d.state = 'live' and (cardinality(d.moves) >= 2 or public.duel_days(d)) and public.duel_turn(d) = p_side then (extract(epoch from clock_timestamp() - d.turn_at) * 1000)::bigint else 0 end)::integer $$;
 -- Dieselben Grenzen wie in js/duel.js: gerechnet mit 40 Zügen.
 create or replace function public.duel_cat(p_secs integer, p_inc integer, p_variant text) returns text language sql immutable set search_path = '' as $$
-  select case when p_variant <> 'std' then p_variant when p_secs + 40 * p_inc < 180 then 'bullet' when p_secs + 40 * p_inc < 600 then 'blitz' else 'rapid' end $$;
+  select case when p_variant <> 'std' then p_variant when p_secs >= 86400 then 'daily' when p_secs + 40 * p_inc < 180 then 'bullet' when p_secs + 40 * p_inc < 600 then 'blitz' else 'rapid' end $$;
 create or replace function public.duel_elo_of(p_player uuid, p_cat text) returns integer language sql stable set search_path = '' as $$
   select case when p_player is not null then coalesce((select round(e.elo)::integer from public.elos e where e.player = p_player and e.cat = p_cat), 300) end $$;
 -- Glicko, wie bei chess.com. p_score: 1 gewonnen, 0.5 remis, 0 verloren. Unter 100 geht es nicht, und ganz sicher ist eine Wertung nie (rd mindestens 50).
@@ -86,7 +91,7 @@ create or replace function public.duel_view(d public.duels, p_side text) returns
     'w', public.duel_left(d, 'w'), 'b', public.duel_left(d, 'b'), 'result', d.result, 'why', d.why, 'draw', d.draw, 'again', d.again, 'next', d.next, 'rev', d.rev,
     'rated', d.rated, 'elo', case p_side when 'w' then d.elo_w else d.elo_b end, 'foe_elo', case p_side when 'w' then d.elo_b else d.elo_w end, 'gain', case p_side when 'w' then d.gain_w else d.gain_b end, 'foe_gain', case p_side when 'w' then d.gain_b else d.gain_w end,
     'foe', case p_side when 'w' then d.name_b else d.name_w end,
-    'away', coalesce(extract(epoch from clock_timestamp() - case p_side when 'w' then d.seen_b else d.seen_w end)::integer, 0)) $$;
+    'at', floor(extract(epoch from d.turn_at) * 1000)::bigint, 'away', coalesce(extract(epoch from clock_timestamp() - case p_side when 'w' then d.seen_b else d.seen_w end)::integer, 0)) $$;
 create or replace function public.duel_name(n text) returns text language sql immutable set search_path = '' as $$
   select nullif(left(btrim(regexp_replace(coalesce(n, ''), '[[:cntrl:]]|\s+', ' ', 'g')), 16), '') $$;
 
@@ -95,13 +100,15 @@ create or replace function public.duel_pos(p_variant text) returns integer langu
 -- Welche Fassung der App eine Spielart kennt. Ältere Apps schicken nichts und bekommen 0.
 create or replace function public.duel_rules(p_variant text) returns integer language sql immutable set search_path = '' as $$
   select case when p_variant = 'std' then 0 when p_variant in ('960', 'hill', 'check3', 'zh') then 1 else 2 end $$;
+create or replace function public.duel_needs(d public.duels) returns integer language sql immutable set search_path = '' as $$
+  select greatest(public.duel_rules(d.variant), case when public.duel_days(d) then 3 else 0 end) $$;
 
 create or replace function public.duel_new(p_name text, p_secs integer, p_inc integer, p_side text, p_variant text, p_player uuid, p_rated boolean) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare d public.duels; k uuid := gen_random_uuid(); s text := p_side; c text; r bytea;
 begin
-  if p_secs is null or p_inc is null or p_secs not between 10 and 10800 or p_inc not between 0 and 180 or p_variant is null or p_variant not in ('std', '960', 'hill', 'check3', 'zh', 'atomic', 'anti', 'horde', 'duck', 'fog') then raise exception 'bad'; end if;
-  delete from public.duels where touched < now() - interval '1 day';
+  if p_secs is null or p_inc is null or not (p_secs between 10 and 10800 and p_inc between 0 and 180 or p_secs in (86400, 172800, 259200, 432000, 604800, 1209600) and p_inc = 0) or p_variant is null or p_variant not in ('std', '960', 'hill', 'check3', 'zh', 'atomic', 'anti', 'horde', 'duck', 'fog') then raise exception 'bad'; end if;
+  delete from public.duels x where public.duel_old(x);
   if (select count(*) from public.duels where made > now() - interval '1 minute') >= 60 then raise exception 'busy'; end if;
   if s not in ('w', 'b') or s is null then s := case when random() < 0.5 then 'w' else 'b' end; end if;
   loop
@@ -131,9 +138,9 @@ language plpgsql security definer set search_path = '' as $$
 declare d public.duels;
 begin
   select * into d from public.duels where code = upper(p_code);
-  if not found or d.why = 'abort' or d.touched < now() - interval '1 day' then raise exception 'gone'; end if;
+  if not found or d.why = 'abort' or public.duel_old(d) then raise exception 'gone'; end if;
   if d.state <> 'open' then raise exception 'full'; end if;
-  if public.duel_rules(d.variant) > coalesce(p_v, 0) then raise exception 'update'; end if;
+  if public.duel_needs(d) > coalesce(p_v, 0) then raise exception 'update'; end if;
   return jsonb_build_object('foe', coalesce(d.name_w, d.name_b), 'me', case when d.key_w is null then 'w' else 'b' end, 'secs', d.secs, 'inc', d.inc, 'variant', d.variant,
     'rated', d.rated, 'foe_elo', public.duel_elo_of(coalesce(d.pl_w, d.pl_b), public.duel_cat(d.secs, d.inc, d.variant)));
 end $$;
@@ -144,9 +151,9 @@ language plpgsql security definer set search_path = '' as $$
 declare d public.duels; k uuid := gen_random_uuid(); s text; c text;
 begin
   select * into d from public.duels where code = upper(p_code) for update;
-  if not found or d.why = 'abort' or d.touched < now() - interval '1 day' then raise exception 'gone'; end if;
+  if not found or d.why = 'abort' or public.duel_old(d) then raise exception 'gone'; end if;
   if d.state <> 'open' then raise exception 'full'; end if;
-  if public.duel_rules(d.variant) > coalesce(p_v, 0) then raise exception 'update'; end if;
+  if public.duel_needs(d) > coalesce(p_v, 0) then raise exception 'update'; end if;
   s := case when d.key_w is null then 'w' else 'b' end; c := public.duel_cat(d.secs, d.inc, d.variant);
   if s = 'w' then d.pl_w := p_player; else d.pl_b := p_player; end if;
   -- Kommt jemand mit einer älteren App dazu, zählt die Partie nicht für die Wertung.
@@ -170,6 +177,11 @@ begin
   return public.duel_view(d, s);
 end $$;
 
+-- Der Stand mehrerer Partien auf einmal, für die Liste der Tagespartien und die Hinweise. Was es nicht mehr gibt, fehlt in der Antwort.
+create or replace function public.duel_list(p_ids uuid[], p_keys uuid[]) returns jsonb language sql volatile security definer set search_path = '' as $$
+  select coalesce(jsonb_agg(public.duel_view(d, public.duel_side(d, k.key)) || jsonb_build_object('turn', public.duel_turn(d)) order by k.n), '[]')
+    from unnest(p_ids[1:50], p_keys[1:50]) with ordinality k(id, key, n) join public.duels d on d.id = k.id where public.duel_side(d, k.key) is not null $$;
+
 -- p_n: wie viele Züge die App schon kennt. Passt das nicht, kommt nur der aktuelle Stand zurück. So darf die App bei Funklöchern gefahrlos wiederholen.
 create or replace function public.duel_move(p_id uuid, p_key uuid, p_n integer, p_move text, p_end text default null) returns jsonb
 language plpgsql security definer set search_path = '' as $$
@@ -181,7 +193,7 @@ begin
     or d.variant = 'anti' and p_move ~ '^[a-h][1-8][a-h][1-8]k$' or d.variant = 'duck' and p_move ~ '^[a-h][1-8][a-h][1-8][qrbn]?[*][a-h][1-8]$') or cardinality(d.moves) >= 1000 then raise exception 'bad'; end if;
   l := public.duel_left(d, s);
   if d.state <> 'live' or public.duel_turn(d) <> s or cardinality(d.moves) <> p_n or l <= 0 then return public.duel_view(d, s); end if;
-  if p_n >= 2 then l := l + d.inc * 1000; end if;
+  if public.duel_days(d) then l := d.secs * 1000; elsif p_n >= 2 then l := l + d.inc * 1000; end if;
   update public.duels set moves = moves || p_move, ms_w = case s when 'w' then l else ms_w end, ms_b = case s when 'b' then l else ms_b end,
     turn_at = clock_timestamp(), draw = case when draw = s then draw end, touched = now(), rev = rev + 1,
     seen_w = case s when 'w' then now() else seen_w end, seen_b = case s when 'b' then now() else seen_b end,
@@ -208,6 +220,8 @@ begin
     update public.duels set draw = s where id = p_id;
   elsif p_act = 'nodraw' and d.draw = o then
     update public.duels set draw = null where id = p_id;
+  elsif p_act in ('flag', 'lone') and d.state = 'live' and public.duel_days(d) and cardinality(d.moves) < 2 and public.duel_left(d, t) <= 0 then
+    update public.duels set state = 'over', why = 'abort' where id = p_id;
   elsif p_act in ('flag', 'lone') and d.state = 'live' and cardinality(d.moves) >= 2 and public.duel_left(d, t) <= 0 then
     update public.duels set state = 'over', result = case when p_act = 'lone' then 'd' when t = 'w' then 'b' else 'w' end, why = p_act,
       ms_w = case t when 'w' then 0 else ms_w end, ms_b = case t when 'b' then 0 else ms_b end where id = p_id;
@@ -231,11 +245,11 @@ create or replace function public.duel_forget(p_player uuid) returns boolean lan
   update public.duels set pl_w = nullif(pl_w, p_player), pl_b = nullif(pl_b, p_player), rated = false where p_player in (pl_w, pl_b);
   delete from public.elos where player = p_player; select true $$;
 
-revoke all on function public.duel_side(public.duels, uuid), public.duel_turn(public.duels), public.duel_left(public.duels, text), public.duel_view(public.duels, text), public.duel_name(text), public.duel_pos(text), public.duel_rules(text), public.duel_cat(integer, integer, text), public.duel_elo_of(uuid, text), public.duel_glicko(double precision, double precision, double precision, double precision, double precision), public.duel_rate() from public, anon, authenticated;
-grant execute on function public.duel_new(text, integer, integer, text), public.duel_new(text, integer, integer, text, text), public.duel_new(text, integer, integer, text, text, uuid, boolean), public.duel_peek(text), public.duel_peek(text, integer), public.duel_join(text, text), public.duel_join(text, text, integer), public.duel_join(text, text, integer, uuid), public.duel_elos(uuid), public.duel_forget(uuid), public.duel_get(uuid, uuid), public.duel_move(uuid, uuid, integer, text, text), public.duel_act(uuid, uuid, text) to anon, authenticated;
+revoke all on function public.duel_days(public.duels), public.duel_old(public.duels), public.duel_needs(public.duels), public.duel_side(public.duels, uuid), public.duel_turn(public.duels), public.duel_left(public.duels, text), public.duel_view(public.duels, text), public.duel_name(text), public.duel_pos(text), public.duel_rules(text), public.duel_cat(integer, integer, text), public.duel_elo_of(uuid, text), public.duel_glicko(double precision, double precision, double precision, double precision, double precision), public.duel_rate() from public, anon, authenticated;
+grant execute on function public.duel_new(text, integer, integer, text), public.duel_new(text, integer, integer, text, text), public.duel_new(text, integer, integer, text, text, uuid, boolean), public.duel_peek(text), public.duel_peek(text, integer), public.duel_join(text, text), public.duel_join(text, text, integer), public.duel_join(text, text, integer, uuid), public.duel_elos(uuid), public.duel_forget(uuid), public.duel_get(uuid, uuid), public.duel_list(uuid[], uuid[]), public.duel_move(uuid, uuid, integer, text, text), public.duel_act(uuid, uuid, text) to anon, authenticated;
 
 -- Jede Nacht alte Partien löschen, und Wertungen, die zwei Jahre niemand gebraucht hat. Geht das hier nicht, räumt auch jede neue Einladung auf.
 do $$ begin
   create extension if not exists pg_cron;
-  perform cron.schedule('pawnup-duels', '17 3 * * *', 'delete from public.duels where touched < now() - interval ''1 day''; delete from public.elos where touched < now() - interval ''2 years''');
+  perform cron.schedule('pawnup-duels', '17 3 * * *', 'delete from public.duels d where public.duel_old(d); delete from public.elos where touched < now() - interval ''2 years''');
 exception when others then raise notice 'pg_cron nicht verfügbar'; end $$;

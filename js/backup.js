@@ -7,10 +7,11 @@ import { trim, LEARNED } from './book.js';
 const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 const list = (v, ok) => Array.isArray(v) ? v.filter(ok) : [];
 const map = (v, key, val) => Object.fromEntries(Object.entries(v && typeof v === 'object' ? v : {}).filter(([k, x]) => key(k) && val(x)));
-export const KEYS = ['rating', 'best', 'hist', 'seen', 'solvedN', 'sprint', 'days', 'lessons', 'queens', 'beaten', 'game', 'coach', 'games', 'book', 'player', 'at'];
+export const KEYS = ['rating', 'best', 'hist', 'seen', 'solvedN', 'sprint', 'days', 'lessons', 'queens', 'beaten', 'game', 'coach', 'games', 'book', 'player', 'dailies', 'at'];
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 export function pack() {
-  const data = {}; for (const k of KEYS) { const v = store.get(k, null); if (v !== null) data[k] = k === 'games' ? v.map(({ id, bot, me, moves, r, name }) => ({ id, bot, me, moves, r, ...(name && { name }) })) : v; }
+  const data = {}; for (const k of KEYS) { const v = store.get(k, null); if (v !== null) data[k] = k === 'dailies' ? v.map(({ id, key, foe, over, game }) => ({ id, key, ...(foe && { foe }), ...(over && { over }), ...(game && { game }) })) : k === 'games' ? v.map(({ id, bot, me, moves, r, name }) => ({ id, bot, me, moves, r, ...(name && { name }) })) : v; }
   return { name: `pawn-up-${dayKey()}.json`, text: JSON.stringify({ app: 'pawn-up', version: 1, date: dayKey(), data }) };
 }
 function game(g, ended) {
@@ -31,6 +32,7 @@ export function unpack(text) {
   const o = JSON.parse(text); if (o?.app !== 'pawn-up' || o.version !== 1 || !o.data) throw new Error('keine Sicherung'); const d = o.data, r = v => int(v, 100, 4000);
   const at = map(d.at, k => k === 'game' || k === 'coach', x => int(x, 1, Date.now() + 864e5));
   return {
+    dailies: list(d.dailies, x => UUID.test(x?.id) && UUID.test(x.key)).slice(0, 50).map(x => ({ id: x.id, key: x.key, ...(typeof x.foe === 'string' && x.foe && { foe: x.foe.slice(0, 16) }), ...(x.over === true && { over: true }), ...(int(x.game, 1, 9e15) && { game: x.game }) })).sort((a, b) => a.id < b.id ? -1 : 1),
     player: /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(d.player?.k) && int(d.player.n, 0, 1e7) ? { k: d.player.k, n: d.player.n } : null,
     at, rating: r(d.rating) ? d.rating : 600, best: r(d.best) ? d.best : 600, solvedN: int(d.solvedN, 0, 1e7) ? d.solvedN : 0, sprint: int(d.sprint, 0, 1e4) ? d.sprint : 0,
     hist: list(d.hist, r).slice(-30), seen: list(d.seen, x => typeof x === 'string' && /^\w{1,12}$/.test(x)).slice(-600), lessons: list(d.lessons, x => int(x, 0, 99)),
@@ -51,6 +53,9 @@ export function merge(d, playing = false) {
   const bk = { ...old('book', {}) }; for (const k in d.book) if (!bk[k] || d.book[k].t > bk[k].t) bk[k] = d.book[k]; if (Object.keys(bk).length) store.set('book', trim(bk));
   // Kennung für die 1v1-Wertung: Es gilt die mit mehr gewerteten Partien, bei Gleichstand auf allen Geräten dieselbe.
   const pl = old('player', null); if (d.player && (!pl || d.player.n > pl.n || d.player.n === pl.n && d.player.k < pl.k)) store.set('player', d.player);
+  // Tagespartien: alle von beiden Geräten. Gesehen ist gesehen, egal wo.
+  const dl = old('dailies', []), dn = [...dl.map(x => { const y = d.dailies.find(z => z.id === x.id); return y?.over && !x.over ? { ...x, over: true, game: y.game || x.game } : x; }), ...d.dailies.filter(y => !dl.some(x => x.id === y.id))].slice(0, 50);
+  if (dn.length && JSON.stringify(dn) !== JSON.stringify(dl)) store.set('dailies', dn);
   // Laufende Partie und Coach-Stufe: Der neuere Stand gilt, auch wenn die Partie dort schon beendet ist.
   for (const k of ['game', 'coach']) {
     const at = old('at', {}), theirs = d.at[k] || 0, ours = at[k] || 0; if (k === 'game' && playing) continue;

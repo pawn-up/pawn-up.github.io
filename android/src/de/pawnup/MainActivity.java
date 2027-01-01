@@ -62,7 +62,7 @@ public class MainActivity extends Activity {
 
     private static String loginUrl(Intent i) {
         Uri u = i == null || !Intent.ACTION_VIEW.equals(i.getAction()) ? null : i.getData();
-        return u != null && "de.pawnup.app".equals(u.getScheme()) && ("login".equals(u.getHost()) || "join".equals(u.getHost())) ? u.toString() : null;
+        return u != null && "de.pawnup.app".equals(u.getScheme()) && ("login".equals(u.getHost()) || "join".equals(u.getHost()) || "duel".equals(u.getHost())) ? u.toString() : null;
     }
 
     @Override protected void onNewIntent(Intent i) {
@@ -81,8 +81,13 @@ public class MainActivity extends Activity {
         else super.onBackPressed();
     }
 
-    @Override protected void onPause() { super.onPause(); web.onPause(); }
-    @Override protected void onResume() { super.onResume(); web.onResume(); }
+    @Override protected void onPause() { super.onPause(); Turns.visible = false; web.onPause(); }
+    @Override protected void onResume() {
+        super.onResume();
+        Turns.visible = true;
+        ((android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE)).cancelAll();
+        web.onResume();
+    }
     @Override protected void onDestroy() { unregisterReceiver(updater); web.destroy(); super.onDestroy(); }
 
     @Override protected void onActivityResult(int code, int result, Intent data) {
@@ -176,6 +181,18 @@ public class MainActivity extends Activity {
             runOnUiThread(new Runnable() {
                 @Override public void run() {
                     try { startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null)); } catch (RuntimeException e) { /* nichts zum Teilen da */ }
+                }
+            });
+        }
+
+        /** Tagespartien, nach denen die App im Hintergrund sehen soll. */
+        @JavascriptInterface public void watch(final String json) {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    try {
+                        Turns.plan(MainActivity.this, json);
+                        if (Build.VERSION.SDK_INT >= 33 && new JSONObject(json).getBoolean("ask")) requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 3);
+                    } catch (org.json.JSONException | RuntimeException e) { /* dann ohne Mitteilungen */ }
                 }
             });
         }
