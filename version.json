@@ -1,13 +1,13 @@
 {
   "android": {
-    "version": "1.15",
-    "sha256": "0c1080db64b84900d07721491b4b10ed65d7eb5051483202a3ce0144dc942e92",
-    "de": "Tagespartien gegen Freunde: bis zu 14 Tage Zeit pro Zug, mehrere Partien nebeneinander und Mitteilungen, wenn du dran bist.",
-    "en": "Daily games with friends: up to 14 days per move, several games at once and notifications when it is your turn."
+    "version": "1.16",
+    "sha256": "d6f3734fe8669c99c4aa98b19e170da40084471f8765a95e69c775b2e8e0d223",
+    "de": "Figuren liegen besser am Finger, Ton und Vibration passen genau zum Aufsetzen, Fenster lassen sich wegwischen. Dazu 14 Korrekturen.",
+    "en": "Pieces follow your finger better, sound and vibration match the landing, sheets can be swiped away. Plus 14 fixes."
   },
   "ios": {
-    "version": "1.15",
-    "de": "Tagespartien gegen Freunde: bis zu 14 Tage Zeit pro Zug, mehrere Partien nebeneinander und Mitteilungen, wenn du dran bist.",
-    "en": "Daily games with friends: up to 14 days per move, several games at once and notifications when it is your turn."
+    "version": "1.16",
+    "de": "Figuren liegen besser am Finger, Ton und Vibration passen genau zum Aufsetzen, Fenster lassen sich wegwischen. Dazu 14 Korrekturen.",
+    "en": "Pieces follow your finger better, sound and vibration match the landing, sheets can be swiped away. Plus 14 fixes."
   }
 }
